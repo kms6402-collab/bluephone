@@ -666,6 +666,7 @@ namespace BluePhone
         {
             var packet = BuildPacket(m);
             bool queue = !m.Auto && !m.Broadcast;
+            var blocked = new System.Collections.Concurrent.ConcurrentDictionary<string, string>();
             var tasks = to.Select(async p =>
             {
                 try
@@ -674,16 +675,20 @@ namespace BluePhone
                     var r = await Net.Request(p.Ip, p.Port, new Packet(packet)).ConfigureAwait(false);
                     return (p, ok: NetService.Bool(r, "ok"), secure: NetService.Bool(r, "_secure"));
                 }
+                catch (RelayBlockedException ex) { blocked[p.Id] = ex.Message; return (p, ok: false, secure: false); }
                 catch { return (p, ok: false, secure: false); }
             }).ToList();
             var results = await Task.WhenAll(tasks);
             foreach (var r in results)
             {
-                if (r.ok) { r.p.Secure = r.secure; m.Secure |= r.secure; m.PendingTo.Remove(r.p.Id); }
+                // 중계 서버에서 막은 기능: 기다려도 보낼 수 없으므로 대기열에 넣지 않고 실패로
+                if (blocked.ContainsKey(r.p.Id)) { m.PendingTo.Remove(r.p.Id); m.FailedTo.Add(r.p.DisplayName); }
+                else if (r.ok) { r.p.Secure = r.secure; m.Secure |= r.secure; m.PendingTo.Remove(r.p.Id); }
                 else if (queue) { if (!m.PendingTo.Contains(r.p.Id)) m.PendingTo.Add(r.p.Id); }
                 else m.FailedTo.Add(r.p.DisplayName);
             }
             m.Failed = m.FailedTo.Count == to.Count && to.Count > 0;
+            if (blocked.Count > 0) Notify("보내지 못했습니다", blocked.Values.First() + " (" + string.Join(", ", to.Where(x => blocked.ContainsKey(x.Id)).Select(x => x.DisplayName)) + ")");
             m.Touch();
             Store.AppendHistory(m);
         }
@@ -707,6 +712,13 @@ namespace BluePhone
                         if (!NetService.Bool(r, "ok")) break;
                         p.Secure = NetService.Bool(r, "_secure");
                         m.PendingTo.Remove(p.Id);
+                        m.Touch();
+                        Store.AppendHistory(m);
+                    }
+                    catch (RelayBlockedException)
+                    {
+                        m.PendingTo.Remove(p.Id);
+                        if (!m.FailedTo.Contains(p.DisplayName)) m.FailedTo.Add(p.DisplayName);
                         m.Touch();
                         Store.AppendHistory(m);
                     }

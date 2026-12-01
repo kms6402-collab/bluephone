@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
@@ -7,7 +6,8 @@ namespace BluePhone
 {
     using Packet = Dictionary<string, object>;
 
-    // 파란전화기와 함께 쓰는 src/Channel.cs 가 찾는 이름들 (Store.Json · NetService) 을 중계 서버용으로 가볍게 구현
+    // 콘솔판(.NET 8)용 JSON: 함께 쓰는 Channel.cs · Server.cs 가 찾는 Store.Json 을 System.Text.Json 으로 구현
+    // (Windows 창 프로그램은 win/Shims.cs 에서 JavaScriptSerializer 로 같은 이름을 구현)
 
     static class Store
     {
@@ -17,11 +17,13 @@ namespace BluePhone
     /// <summary>JavaScriptSerializer 와 같은 모양: 객체 → Dictionary, 배열 → List, 정수 → int/long</summary>
     sealed class JsonShim
     {
+        static readonly JsonDocumentOptions Opt = new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip };
+
         public string Serialize(object o) => JsonSerializer.Serialize(o);
 
         public T Deserialize<T>(string s) where T : class
         {
-            using var doc = JsonDocument.Parse(s);
+            using var doc = JsonDocument.Parse(s, Opt);
             return Convert(doc.RootElement) as T;
         }
 
@@ -45,12 +47,5 @@ namespace BluePhone
                 default: return null;
             }
         }
-    }
-
-    static class NetService
-    {
-        public const string AppTag = "bluephone";
-        public static string Str(Packet p, string k) => p != null && p.TryGetValue(k, out var v) && v != null ? System.Convert.ToString(v) : null;
-        public static bool Bool(Packet p, string k) => p != null && p.TryGetValue(k, out var v) && v is bool b && b;
     }
 }

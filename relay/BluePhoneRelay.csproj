@@ -3,7 +3,8 @@
     파란전화기 중계 서버 (BluePhoneRelay).
     사내망 밖의 파란전화기끼리 쪽지 · 대화 · 파일을 주고받도록 중계만 한다. 기록(로그) · 메시지는 저장하지 않는다.
     암호 채널 · 중계 약속은 파란전화기와 같은 파일(src/Channel.cs, src/RelayProto.cs)을 함께 쓴다.
-    버전은 이 파일의 <Version> 한 곳에서만 관리한다 (tools/build-relay.ps1 이 읽어 파일 이름에 넣음).
+    버전은 Directory.Build.props 의 <Version> 한 곳에서만 관리한다.
+    Windows 창 프로그램은 win/ (별도 프로젝트) — 여기서는 빼고 빌드한다.
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -14,12 +15,7 @@
     <AssemblyName>BluePhoneRelay</AssemblyName>
     <RootNamespace>BluePhone</RootNamespace>
     <DefineConstants>$(DefineConstants);RELAY</DefineConstants>
-    <Version>1.0.0</Version>
-    <Company>BluePhone</Company>
-    <Product>파란전화기 중계 서버</Product>
     <AssemblyTitle>파란전화기 중계 서버</AssemblyTitle>
-    <Copyright>© 2026 파란전화기</Copyright>
-    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationIcon>assets\icon.ico</ApplicationIcon>
     <InvariantGlobalization>true</InvariantGlobalization>
     <DebugType>none</DebugType>
@@ -29,6 +25,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="win\**" />
+    <None Remove="win\**" />
     <Compile Include="..\src\Channel.cs" Link="Shared\Channel.cs" />
     <Compile Include="..\src\RelayProto.cs" Link="Shared\RelayProto.cs" />
   </ItemGroup>

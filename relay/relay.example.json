@@ -1,6 +1,7 @@
 {
   // 파란전화기 중계 서버 설정 예시 — relay.json 으로 이름을 바꿔 실행 파일 옆에 두세요.
   // (relay.json 이 없으면 처음 실행할 때 접속 키를 새로 만들어 자동으로 저장합니다)
+  // Windows 창 프로그램에서는 이 값들을 창에서 바로 바꿀 수 있습니다.
 
   // 받을 포트 (TCP). 방화벽에서 이 포트를 열어 주세요.
   "port": 9650,
@@ -10,5 +11,13 @@
   "key": "여기에-접속-키를-넣으세요",
 
   // 동시에 접속할 수 있는 최대 인원
-  "maxClients": 500
+  "maxClients": 500,
+
+  // 이 서버를 거쳐 주고받을 수 있는 기능 (false 로 두면 막음)
+  "allowNotes": true,
+  "allowChat": true,
+  "allowFiles": true,
+
+  // GitHub 에 새 버전이 올라오면 받아서 바꾸고 다시 시작
+  "autoUpdate": true
 }

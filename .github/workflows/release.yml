@@ -60,7 +60,7 @@ jobs:
           $log = Get-Content CHANGELOG.md -Raw -Encoding utf8
           $m = [regex]::Match($log, "(?ms)^##\s*\[?$([regex]::Escape($v))\]?[^\n]*\n(.*?)(?=^##\s|\z)")
           $notes = if ($m.Success) { $m.Groups[1].Value.Trim() } else { "변경 사항은 CHANGELOG.md 를 참고하세요." }
-          $notes += "`n`n---`n**설치 (보안 경고 없이)**: PowerShell 에 붙여 넣기`n`n``````powershell`nirm https://raw.githubusercontent.com/${{ github.repository }}/main/install.ps1 | iex`n```````n`n이미 쓰고 있다면 프로그램이 자동으로 업데이트합니다. ``BluePhone.exe`` 를 직접 받아 원하는 이름으로 저장해 실행해도 됩니다.`n`n**macOS**: ``BluePhone-mac.pkg`` 를 받아 실행하면 응용 프로그램 폴더에 설치됩니다 (Apple Silicon · Intel 공용, macOS 12 이상). 서명되지 않은 설치 파일이라 처음에는 ``Control`` 을 누른 채 클릭 → **열기** 를 선택하거나, 시스템 설정 › 개인정보 보호 및 보안 에서 **확인 없이 열기** 를 눌러 주세요. 설치 후에는 자동으로 업데이트합니다.`n`n**중계 서버 (외부 연결용)**: ``BluePhoneRelay-…-linux-x64.tar.gz`` (Linux, ``sudo bash install.sh``) 또는 ``BluePhoneRelay-…-win-x64.zip`` (Windows, 관리자 PowerShell 에서 ``install-windows.ps1``). 자세한 내용은 묶음 안 README 를 참고하세요."
+          $notes += "`n`n---`n**설치 (보안 경고 없이)**: PowerShell 에 붙여 넣기`n`n``````powershell`nirm https://raw.githubusercontent.com/${{ github.repository }}/main/install.ps1 | iex`n```````n`n이미 쓰고 있다면 프로그램이 자동으로 업데이트합니다. ``BluePhone.exe`` 를 직접 받아 원하는 이름으로 저장해 실행해도 됩니다.`n`n**macOS**: ``BluePhone-mac.pkg`` 를 받아 실행하면 응용 프로그램 폴더에 설치됩니다 (Apple Silicon · Intel 공용, macOS 12 이상). 서명되지 않은 설치 파일이라 처음에는 ``Control`` 을 누른 채 클릭 → **열기** 를 선택하거나, 시스템 설정 › 개인정보 보호 및 보안 에서 **확인 없이 열기** 를 눌러 주세요. 설치 후에는 자동으로 업데이트합니다.`n`n**중계 서버 (외부 연결용)**: ``BluePhoneRelay-…-linux-x64.tar.gz`` (Linux, ``sudo bash install.sh``) 또는 ``BluePhoneRelay-…-win-x64.zip`` (Windows, 압축을 풀고 ``BluePhoneRelay v….exe`` 실행 — 창에서 포트 · 키 · 허용 기능 · 자동 시작 설정). 자세한 내용은 묶음 안 README 를 참고하세요."
           [IO.File]::WriteAllText("notes.md", $notes, [Text.UTF8Encoding]::new($false))
 
       - name: Publish release
@@ -136,7 +136,7 @@ jobs:
           gh release upload "$GITHUB_REF_NAME" dist/BluePhone-mac.pkg dist/BluePhone-mac.pkg.sha256 --clobber
 
   # 중계 서버 (BluePhoneRelay): Windows 묶음(zip) · Linux 묶음(tar.gz)을 같은 릴리스에 올린다.
-  # 버전은 relay/BluePhoneRelay.csproj 의 <Version> (앱 버전과 따로 관리)
+  # 버전은 relay/Directory.Build.props 의 <Version> (앱 버전과 따로 관리)
   relay:
     needs: release
     runs-on: windows-latest
@@ -155,7 +155,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $rv = ([xml](Get-Content relay/BluePhoneRelay.csproj -Raw)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          $rv = ([xml](Get-Content relay/Directory.Build.props -Raw)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
           # GitHub 은 첨부 파일 이름의 공백을 점으로 바꾸므로 올릴 때는 공백 없는 이름으로
           $w = "dist/BluePhoneRelay-v$rv-win-x64"
           New-Item -ItemType Directory -Force $w | Out-Null
@@ -163,8 +163,14 @@ jobs:
           Copy-Item dist/relay/install-windows.ps1, dist/relay/relay.example.json, dist/relay/README.md $w
           Compress-Archive -Path "$w/*" -DestinationPath "$w.zip" -Force
           Copy-Item "dist/relay/BluePhoneRelay v$rv linux-x64.tar.gz" "dist/BluePhoneRelay-v$rv-linux-x64.tar.gz"
-          foreach ($f in "$w.zip", "dist/BluePhoneRelay-v$rv-linux-x64.tar.gz") {
+          # 중계 서버 자동 업데이트가 찾는 실행 파일 (Windows 창 프로그램 · Linux)
+          Copy-Item "dist/relay/BluePhoneRelay v$rv.exe" "dist/BluePhoneRelay-v$rv-win.exe"
+          Copy-Item "dist/relay/BluePhoneRelay v$rv linux-x64" "dist/BluePhoneRelay-v$rv-linux-x64"
+          $files = @("$w.zip", "dist/BluePhoneRelay-v$rv-linux-x64.tar.gz", "dist/BluePhoneRelay-v$rv-win.exe", "dist/BluePhoneRelay-v$rv-linux-x64")
+          $all = @()
+          foreach ($f in $files) {
             $h = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
             [IO.File]::WriteAllText("$f.sha256", "$h  $(Split-Path $f -Leaf)")
+            $all += $f; $all += "$f.sha256"
           }
-          gh release upload "${{ github.ref_name }}" "$w.zip" "$w.zip.sha256" "dist/BluePhoneRelay-v$rv-linux-x64.tar.gz" "dist/BluePhoneRelay-v$rv-linux-x64.tar.gz.sha256" --clobber
+          gh release upload "${{ github.ref_name }}" @all --clobber

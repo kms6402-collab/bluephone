@@ -96,13 +96,18 @@ namespace BluePhone
         public bool Reachable(string id) => id != null && Links.Any(l => l.State == RelayState.Online && l.Present.ContainsKey(id));
 
         /// <summary>외부 동료에게 가는 흐름 열기. 닿는 서버가 없으면 바로 실패 (다른 길로 보내지 않음)</summary>
-        public Stream Open(string id)
+        public Stream Open(string id, byte kind)
         {
-            var link = Links.Where(l => l.State == RelayState.Online && l.Present.ContainsKey(id))
-                            .OrderBy(l => l.RttMs < 0 ? int.MaxValue : l.RttMs).FirstOrDefault();
-            if (link == null) throw new IOException("중계 서버로 상대에게 연결할 수 없습니다.");
-            return link.OpenStream(id);
+            var reach = Links.Where(l => l.State == RelayState.Online && l.Present.ContainsKey(id)).ToList();
+            if (reach.Count == 0) throw new IOException("중계 서버로 상대에게 연결할 수 없습니다.");
+            var link = reach.Where(l => l.Allows(kind)).OrderBy(l => l.RttMs < 0 ? int.MaxValue : l.RttMs).FirstOrDefault();
+            if (link == null) throw new RelayBlockedException(kind);
+            return link.OpenStream(id, kind);
         }
+
+        /// <summary>그 외부 동료에게 이 용도로 보낼 수 있는지 (중계 서버 설정). 직접 연결 동료는 해당 없음</summary>
+        public bool Allows(string id, byte kind) =>
+            Links.Any(l => l.State == RelayState.Online && l.Present.ContainsKey(id) && l.Allows(kind));
 
         /// <summary>내 접속 정보(이름 · 상태 등)를 모든 중계 서버에 알림</summary>
         public void Announce(Packet hello)
@@ -158,6 +163,31 @@ namespace BluePhone
         /// <summary>서버에 접속해 있는 파란전화기 수</summary>
         public int Clients { get; private set; }
         public DateTime? OnlineSince { get; private set; }
+        /// <summary>중계 서버가 허용한 기능</summary>
+        public bool AllowNote { get; private set; } = true;
+        public bool AllowChat { get; private set; } = true;
+        public bool AllowFile { get; private set; } = true;
+
+        public bool Allows(byte kind) =>
+            kind == RelayProto.KindNote ? AllowNote : kind == RelayProto.KindChat ? AllowChat : kind == RelayProto.KindFile ? AllowFile : true;
+
+        void SetPolicy(Packet p)
+        {
+            if (p == null || !p.ContainsKey("allowFile")) return;
+            AllowNote = NetService.Bool(p, "allowNote");
+            AllowChat = NetService.Bool(p, "allowChat");
+            AllowFile = NetService.Bool(p, "allowFile");
+        }
+
+        string Blocked
+        {
+            get
+            {
+                var off = new List<string>();
+                if (!AllowNote) off.Add("쪽지"); if (!AllowChat) off.Add("대화"); if (!AllowFile) off.Add("파일");
+                return off.Count == 0 ? "" : " · 꺼짐: " + string.Join(" · ", off);
+            }
+        }
         public DateTime LastCheck { get; private set; }
 
         internal readonly ConcurrentDictionary<string, Packet> Present = new ConcurrentDictionary<string, Packet>();
@@ -171,7 +201,7 @@ namespace BluePhone
         internal RelayLink(RelayHub hub, string address, string key) { _hub = hub; Address = address; Key = key; }
 
         public string StatusText =>
-            State == RelayState.Online ? $"연결됨 · {RttMs}ms · 접속 {Clients}명"
+            State == RelayState.Online ? $"연결됨 · {RttMs}ms · 접속 {Clients}명{Blocked}"
             : State == RelayState.Connecting ? (Error == null ? "연결 중…" : "다시 연결 중… (" + Error + ")")
             : "연결 안 됨 — " + (Error ?? "알 수 없는 문제");
 
@@ -207,6 +237,7 @@ namespace BluePhone
                     if (_cts.IsCancellationRequested) { c.Dispose(); break; }
                     _conn = c;
                     Clients = c.Clients; RttMs = c.RttMs;
+                    SetPolicy(c.Policy);
                     Set(RelayState.Online, null);
                     delay = 2000;
                     _lastHello = null;
@@ -299,8 +330,13 @@ namespace BluePhone
                     }
                     break;
                 }
+                case "policy":
+                    SetPolicy(p);
+                    _hub.RaiseChanged();
+                    break;
                 case "pong":
                 {
+                    SetPolicy(p);
                     var ts = NetService.Long(p, "ts");
                     if (ts > 0) RttMs = (int)Math.Max(0, DateTimeOffset.Now.ToUnixTimeMilliseconds() - ts);
                     Clients = NetService.Int(p, "clients", Clients);
@@ -347,10 +383,10 @@ namespace BluePhone
             else if (_mine.TryGetValue(key, out var s)) s.Deliver(op, f, off);
         }
 
-        internal RelayStream OpenStream(string peer)
+        internal RelayStream OpenStream(string peer, byte kind)
         {
             var sid = BitConverter.ToInt64(Guid.NewGuid().ToByteArray(), 0) & long.MaxValue;
-            var s = new RelayStream(this, peer, sid, opener: true);
+            var s = new RelayStream(this, peer, sid, opener: true) { Kind = kind };
             _mine[peer + "/" + sid] = s;
             return s;
         }
@@ -396,7 +432,7 @@ namespace BluePhone
         internal sealed class Conn : IDisposable
         {
             public TcpClient Tcp; public Channel Ch;
-            public int Clients, RttMs; public string ServerVersion;
+            public int Clients, RttMs; public string ServerVersion; public Packet Policy;
             public DateTime LastHeard = DateTime.UtcNow;
             public volatile bool Closed;
             readonly SemaphoreSlim _send = new SemaphoreSlim(1, 1);
@@ -462,6 +498,7 @@ namespace BluePhone
                 c.RttMs = (int)sw.ElapsedMilliseconds / 3;
                 c.Clients = NetService.Int(r, "clients");
                 c.ServerVersion = NetService.Str(r, "ver") ?? "?";
+                c.Policy = r;
                 return c;
             }
             catch { c.Dispose(); throw; }
@@ -469,6 +506,16 @@ namespace BluePhone
     }
 
     public sealed class RelayAuthException : Exception { public RelayAuthException(string m) : base(m) { } }
+
+    /// <summary>중계 서버에서 그 기능(쪽지 · 대화 · 파일 전송)을 꺼 두어 보낼 수 없음 — 대기열에 넣지 않고 바로 실패 처리</summary>
+    public sealed class RelayBlockedException : IOException
+    {
+        public byte Kind { get; }
+        public RelayBlockedException(byte kind) : base(Text(kind)) { Kind = kind; }
+        public static string Text(byte kind) =>
+            kind == RelayProto.KindOther ? "중계 서버에서 파일 전송을 꺼 두어 큰 내용은 보낼 수 없습니다."
+            : $"중계 서버에서 {RelayProto.KindName(kind)} 기능을 꺼 두었습니다.";
+    }
 
     /// <summary>
     /// 중계 서버를 거치는 가상의 연결 하나. 기존 TCP 연결처럼 Channel(종단 간 암호)을 그 위에 올려 씀.
@@ -480,7 +527,10 @@ namespace BluePhone
         public string Peer { get; }
         public long Sid { get; }
         public bool Opener { get; }
+        /// <summary>흐름 용도 (연 쪽이 처음에 중계 서버에 알림)</summary>
+        public byte Kind { get; set; } = RelayProto.KindOther;
         public int ReadTimeoutMs { get; set; } = 60000;
+        int _announced;
 
         readonly ConcurrentQueue<byte[]> _q = new ConcurrentQueue<byte[]>();
         readonly SemaphoreSlim _signal = new SemaphoreSlim(0);
@@ -501,6 +551,7 @@ namespace BluePhone
                 _q.Enqueue(b);
             }
             else if (op == RelayProto.OpUnreachable) { _fail = new IOException("상대가 중계 서버에 접속해 있지 않습니다."); _eof = true; }
+            else if (op == RelayProto.OpDenied) { _fail = new RelayBlockedException(f.Length > off ? f[off] : Kind); _eof = true; }
             else _eof = true;
             _signal.Release();
         }
@@ -530,6 +581,7 @@ namespace BluePhone
                 if (_eof)
                 {
                     if (_q.TryDequeue(out next)) { _cur = next; _pos = 0; continue; }
+                    if (_fail is RelayBlockedException) throw _fail;
                     if (_fail != null) throw new IOException(_fail.Message, _fail);
                     return 0;
                 }
@@ -542,6 +594,7 @@ namespace BluePhone
 
         public override void Write(byte[] buffer, int offset, int count)
         {
+            if (_fail is RelayBlockedException) throw _fail;
             if (_fail != null) throw new IOException(_fail.Message, _fail);
             lock (_pending) _pending.Write(buffer, offset, count);
         }
@@ -556,6 +609,8 @@ namespace BluePhone
 
         public override async Task FlushAsync(CancellationToken ct)
         {
+            if (Opener && Interlocked.Exchange(ref _announced, 1) == 0)
+                await _link.SendData(this, RelayProto.OpOpen, new[] { Kind }, 0, 1).ConfigureAwait(false);
             byte[] data;
             lock (_pending)
             {

@@ -329,12 +329,26 @@ namespace BluePhone
         /// <summary>상대가 새 버전으로 바뀌었을 수 있으니(hello 에 enc 표시) 평문 기억을 지움</summary>
         public void MarkSecureCapable(string ip, int port) => _legacy.TryRemove(ip + ":" + port, out _);
 
-        async Task<(IDisposable c, Channel ch)> Open(string ip, int port, int timeoutMs)
+        /// <summary>보내는 내용의 용도 (중계 서버가 쪽지 · 대화 · 파일 전송을 따로 막을 수 있음)</summary>
+        public static byte KindOf(Packet p)
+        {
+            switch (Str(p, "t"))
+            {
+                case "msg": return Str(p, "kind") == "chat" || p.ContainsKey("room") ? RelayProto.KindChat : RelayProto.KindNote;
+                case "typing": return RelayProto.KindChat;
+                case "get": return RelayProto.KindFile;
+                default: return RelayProto.KindOther;
+            }
+        }
+
+        static bool HasFiles(Packet p) => p.TryGetValue("files", out var v) && v is System.Collections.ICollection c && c.Count > 0;
+
+        async Task<(IDisposable c, Channel ch)> Open(string ip, int port, int timeoutMs, byte kind = RelayProto.KindOther)
         {
             if (RelayHub.IsRelay(ip))
             {
                 // 외부 동료: 중계 서버를 거친 가상 연결 위에 상대와 직접 암호 채널을 맺음 (중계 서버는 내용을 볼 수 없음)
-                var rs = Relay.Open(RelayHub.IdOf(ip));
+                var rs = Relay.Open(RelayHub.IdOf(ip), kind);
                 try
                 {
                     var hs = Channel.ConnectSecure(rs);
@@ -374,7 +388,11 @@ namespace BluePhone
 
         public async Task<Packet> Request(string ip, int port, Packet p, int timeoutMs = 5000)
         {
-            var (c, ch) = await Open(ip, port, timeoutMs).ConfigureAwait(false);
+            var kind = KindOf(p);
+            // 첨부 파일이 있는 쪽지 · 대화는 파일 전송이 허용된 경우에만 (받는 쪽이 받을 수 없으므로 보내지 않음)
+            if (RelayHub.IsRelay(ip) && HasFiles(p) && !Relay.Allows(RelayHub.IdOf(ip), RelayProto.KindFile) && Relay.Reachable(RelayHub.IdOf(ip)))
+                throw new RelayBlockedException(RelayProto.KindFile);
+            var (c, ch) = await Open(ip, port, timeoutMs, kind).ConfigureAwait(false);
             using (c)
             {
                 p["app"] = AppTag;
@@ -390,7 +408,7 @@ namespace BluePhone
 
         public async Task Download(string ip, int port, string token, string dest, IProgress<double> progress, CancellationToken ct)
         {
-            var (c, ch) = await Open(ip, port, 6000).ConfigureAwait(false);
+            var (c, ch) = await Open(ip, port, 6000, RelayProto.KindFile).ConfigureAwait(false);
             using (c)
             {
                 await ch.SendJson(new Packet { ["app"] = AppTag, ["t"] = "get", ["token"] = token }).ConfigureAwait(false);

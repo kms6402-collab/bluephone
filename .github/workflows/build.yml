@@ -16,6 +16,8 @@ jobs:
           dotnet-version: 8.0.x
       - name: Build
         run: dotnet build src/BluePhone.csproj -c Release -nologo
+      - name: Build relay (Windows 창 프로그램)
+        run: dotnet build relay/win/BluePhoneRelay.Win.csproj -c Release -nologo
       - uses: actions/upload-artifact@v4
         with:
           name: BluePhone-${{ github.sha }}

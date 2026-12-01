@@ -22,6 +22,18 @@ namespace BluePhone
 
         public const byte DataKind = 2;
         public const byte OpData = 0, OpClose = 1, OpUnreachable = 2;
+        /// <summary>흐름을 연 쪽이 맨 처음 보내는 용도 표시 (내용 1B = Kind*). 중계 서버는 이것으로 허용 · 차단을 정하고 상대에게 넘기지 않음</summary>
+        public const byte OpOpen = 3;
+        /// <summary>중계 서버 → 연 쪽: 이 용도는 서버에서 막아 두었음 (내용 1B = Kind*)</summary>
+        public const byte OpDenied = 4;
+
+        /// <summary>흐름 용도: 기타(접속 알림 · 읽음 · 프로필 사진) · 쪽지 · 대화 · 파일 받기</summary>
+        public const byte KindOther = 0, KindNote = 1, KindChat = 2, KindFile = 3;
+        /// <summary>파일 전송을 막았을 때 파일이 아닌 흐름 하나가 넘을 수 없는 크기 (쪽지 · 대화는 이보다 훨씬 작음)</summary>
+        public const long NonFileLimit = 1024 * 1024;
+
+        public static string KindName(byte kind) =>
+            kind == KindNote ? "쪽지" : kind == KindChat ? "대화" : kind == KindFile ? "파일 전송" : "이 기능";
         /// <summary>흐름을 연 쪽이 보낸 프레임 표시 (op 의 맨 위 비트)</summary>
         public const byte FromOpener = 0x80;
         /// <summary>한 데이터 프레임에 담는 최대 내용</summary>

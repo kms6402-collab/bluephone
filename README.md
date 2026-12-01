@@ -141,6 +141,8 @@ irm https://raw.githubusercontent.com/kms6402-collab/bluephone/main/install.ps1 
 - **이중화**: 중계 서버를 2~3개 등록하면 모두 동시에 연결해 두고, 상대가 접속한 서버 중 응답이 빠른 곳으로 보냅니다. 한 곳이 멈춰도 나머지로 계속 통신합니다.
 - **상태 표시 · 헬스 체크**: 설정 화면에 서버마다 실시간 상태(연결됨 · 응답 시간 · 접속 인원 / 다시 연결 중 / 연결 안 됨과 이유)가 보이고, **연결 확인**으로 저장 전에 시험 접속할 수 있습니다. 서버는 `http://주소:포트/health` 로 상태를 알려 줍니다.
 - **문제가 생기면 차단**: 중계 서버가 모두 끊기면 외부 동료는 바로 오프라인이 되고, 다른 길로는 보내지 않습니다. 보낸 메시지는 보관했다가 복구되면 전달하고, 알림으로 알려 줍니다.
+- **허용할 기능**: 중계 서버에서 쪽지 · 대화 · 파일 전송을 하나씩 켜고 끌 수 있습니다. 막힌 기능은 보내지 않고 이유를 알려 줍니다.
+- **중계 서버 프로그램**: Windows 는 창 프로그램(설치 없음, 로그인 시 자동 시작 · 알림 영역), Linux 는 systemd 서비스. 둘 다 새 버전이 나오면 자동으로 업데이트합니다.
 - **종단 간 암호**: 중계 서버는 받은 것을 넘겨 주기만 하고, 쪽지 · 파일은 두 파란전화기가 직접 맺은 암호 채널 안에 있어 서버에서도 볼 수 없습니다. 접속 키는 네트워크로 보내지 않고 서로 확인만 합니다(가짜 서버 차단).
 - 같은 사내망에서 직접 연결되는 동료는 중계 서버를 거치지 않습니다. 외부 동료는 목록에 "· 중계"로 표시됩니다.
 
@@ -186,7 +188,7 @@ irm https://raw.githubusercontent.com/kms6402-collab/bluephone/main/install.ps1 
 git clone https://github.com/kms6402-collab/bluephone.git
 cd bluephone
 powershell -ExecutionPolicy Bypass -File tools\build.ps1   # → dist\파란전화기 v2.8.0.exe (버전은 src\BluePhone.csproj)
-powershell -ExecutionPolicy Bypass -File tools\build-relay.ps1   # → dist\relay\BluePhoneRelay v1.0.0.exe · linux-x64.tar.gz
+powershell -ExecutionPolicy Bypass -File tools\build-relay.ps1   # → dist\relay\BluePhoneRelay v1.1.0.exe (Windows 창 프로그램) · linux-x64.tar.gz
 ```
 
 아이콘을 바꾸려면 `tools\make-icon.ps1`을 고친 뒤 실행하세요(`src\app.ico` 생성). 중계 서버 아이콘은 `tools\make-relay-icon.ps1`(`relay\assets\icon.ico`).
@@ -209,7 +211,7 @@ Apple 인증서가 있으면 Secrets에 `MAC_CERT_P12_BASE64` · `MAC_CERT_PASSW
    git tag v2.3.0
    git push origin main --tags
    ```
-4. GitHub Actions가 자동으로 빌드하고, CHANGELOG의 해당 항목을 노트로 붙여 릴리스를 만듭니다. 이어서 macOS 러너가 `BluePhone-mac.pkg`를, Windows 러너가 중계 서버 묶음(`BluePhoneRelay-v…-win-x64.zip` · `-linux-x64.tar.gz`, 버전은 `relay/BluePhoneRelay.csproj`)을 만들어 같은 릴리스에 올립니다. 사용 중인 모든 파란전화기가 이 릴리스를 보고 업데이트합니다.
+4. GitHub Actions가 자동으로 빌드하고, CHANGELOG의 해당 항목을 노트로 붙여 릴리스를 만듭니다. 이어서 macOS 러너가 `BluePhone-mac.pkg`를, Windows 러너가 중계 서버 묶음(`BluePhoneRelay-v…-win-x64.zip` · `-linux-x64.tar.gz`, 자동 업데이트용 `-win.exe` · `-linux-x64`, 버전은 `relay/Directory.Build.props`)을 만들어 같은 릴리스에 올립니다. 사용 중인 모든 파란전화기가 이 릴리스를 보고 업데이트합니다.
 
 ## 구조
 
@@ -230,7 +232,7 @@ src/
   Theme.xaml         색상 · 버튼 · 입력칸 · 메뉴 스타일
 mac/                 macOS 판 화면 (Avalonia) — src 의 통신 · 저장 코드를 함께 씀
   packaging/         Info.plist · 설치 파일 구성(distribution.xml) · build-pkg.sh
-relay/               중계 서버 (BluePhoneRelay, .NET 8 · Windows / Linux) — 설치 스크립트는 relay/packaging
+relay/               중계 서버 — Server.cs(본체) · Program.cs(Linux 콘솔, .NET 8) · win/(Windows 창 프로그램, .NET Framework 4.8) · packaging/(설치 스크립트)
 install.ps1          한 줄 설치 스크립트 (보안 경고 없이 설치)
 tools/               빌드 · 아이콘 생성 스크립트
 .github/workflows/   빌드 확인(build.yml), 릴리스 발행(release.yml)

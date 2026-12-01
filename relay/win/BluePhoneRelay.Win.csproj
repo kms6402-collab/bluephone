@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    파란전화기 중계 서버 — Windows 창 프로그램.
+    Windows 10/11 에 기본으로 있는 .NET Framework 4.8 로 돌아가므로 설치 없이 exe 하나로 실행된다.
+    서버 본체는 콘솔판과 같은 ../Server.cs 를 함께 쓴다. 버전은 ../Directory.Build.props 한 곳.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>BluePhoneRelay</AssemblyName>
+    <RootNamespace>BluePhone</RootNamespace>
+    <DefineConstants>$(DefineConstants);RELAYWIN</DefineConstants>
+    <ApplicationIcon>..\assets\icon.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <StartupObject>BluePhone.RelayApp</StartupObject>
+    <DebugType>none</DebugType>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+    <GenerateAssemblyTitleAttribute>false</GenerateAssemblyTitleAttribute>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.Web" />
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.Security" />
+    <Reference Include="System.Net.Http" />
+    <Compile Include="..\Server.cs" Link="Shared\Server.cs" />
+    <Compile Include="..\Updater.cs" Link="Shared\Updater.cs" />
+    <Compile Include="..\..\src\Channel.cs" Link="Shared\Channel.cs" />
+    <Compile Include="..\..\src\RelayProto.cs" Link="Shared\RelayProto.cs" />
+    <EmbeddedResource Include="..\assets\icon.ico" LogicalName="icon.ico" />
+  </ItemGroup>
+</Project>

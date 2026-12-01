@@ -14,13 +14,37 @@
 - **상태 확인(헬스 체크)**: `http://서버주소:포트/health` 를 열면 상태를 JSON 으로 돌려줍니다. 모니터링 도구 · 로드밸런서에 그대로 쓸 수 있습니다.
 - **이중화**: 파란전화기에 중계 서버를 2~3개 등록하면 모두 동시에 연결해 두고, 한 곳이 멈춰도 나머지로 계속 통신합니다.
 - **문제가 생기면 차단**: 중계 서버가 모두 끊기면 외부 동료는 바로 "오프라인"이 되고 다른 길로는 보내지 않습니다. 보낸 메시지는 보관했다가 복구되면 전달합니다.
+- **허용할 기능**: 쪽지 · 대화 · 파일 전송을 서버에서 하나씩 켜고 끌 수 있습니다. 끈 기능은 이 서버를 거쳐 주고받을 수 없습니다.
+- **자동 업데이트**: 파란전화기처럼 GitHub 에 새 버전이 올라오면 스스로 받아(SHA-256 확인) 바꾸고 다시 시작합니다.
 
 ## 설치
 
-### Linux (권장 · systemd)
+### Windows (창 프로그램)
+
+`BluePhoneRelay v1.1.0.exe` 를 실행하면 됩니다. 설치가 필요 없고(Windows 10/11 기본 .NET Framework 4.8), 바로 서버가 시작됩니다.
+
+- **상태**: 실행 중 · 포트 · 접속 인원 · 가동 시간, 시작 / 중지
+- **포트**: 숫자를 바꾸고 *적용* (새 포트를 열 수 없으면 원래 포트로 계속 실행)
+- **접속 키**: *복사* 로 파란전화기에 붙여 넣고, *새 키 만들기* 로 바꿀 수 있습니다 (지금 접속한 파란전화기는 끊기고 새 키를 다시 넣어야 함)
+- **허용할 기능**: 쪽지 · 대화 · 파일 전송 — 바꾸면 접속 중인 파란전화기에도 바로 적용
+- **Windows에 로그인하면 자동으로 시작** · **새 버전이 나오면 자동으로 업데이트**
+- 창을 닫아도 알림 영역(시계 옆)에서 계속 실행됩니다. 끝내려면 아이콘을 오른쪽 클릭 › 끝내기.
+- 설정은 실행 파일 옆에 `relay.json` 이 있으면 그 파일, 없으면 `%APPDATA%\BluePhoneRelay\relay.json` 에 저장합니다.
+- 처음 실행할 때 Windows 방화벽이 묻으면 *허용* 을 눌러 주세요.
+
+로그인하지 않아도 컴퓨터가 켜지면 돌아야 하는 서버라면, 관리자 PowerShell 에서 창 없이 서비스처럼 설치할 수 있습니다:
+
+```powershell
+.\install-windows.ps1 -Port 9650
+```
+
+- `C:\ProgramData\BluePhoneRelay` 에 복사하고, 컴퓨터가 켜지면 창 없이 시작하는 예약 작업으로 등록합니다 (멈추면 1분마다 다시 시작).
+- Windows 방화벽에서 포트를 열고, 처음이면 접속 키를 보여 줍니다. 이때 허용할 기능 · 자동 업데이트는 `relay.json` 으로 바꿉니다.
+
+### Linux (systemd)
 
 ```bash
-tar -xzf "BluePhoneRelay v1.0.0 linux-x64.tar.gz"
+tar -xzf "BluePhoneRelay v1.1.0 linux-x64.tar.gz"
 cd bluephone-relay
 sudo bash install.sh 9650        # 포트를 바꾸려면 숫자만 바꾸면 됩니다
 ```
@@ -31,21 +55,10 @@ sudo bash install.sh 9650        # 포트를 바꾸려면 숫자만 바꾸면 �
 - 관리: `systemctl status|restart|stop bluephone-relay`, 상태: `curl http://localhost:9650/health`
 - 포트 변경: `sudo bash install.sh 새포트` (접속 키는 그대로 유지)
 
-### Windows
-
-관리자 PowerShell 에서:
-
-```powershell
-.\install-windows.ps1 -Port 9650
-```
-
-- `C:\ProgramData\BluePhoneRelay` 에 복사하고, 컴퓨터가 켜지면 자동으로 시작하는 예약 작업으로 등록합니다 (멈추면 1분마다 다시 시작).
-- Windows 방화벽에서 포트를 열고, 처음이면 접속 키를 보여 줍니다.
-
-### 그냥 실행해 보기
+### 명령줄로 실행해 보기 (Linux 판)
 
 ```
-BluePhoneRelay --port 9650
+./BluePhoneRelay --port 9650
 ```
 
 처음 실행하면 접속 키를 만들어 실행 파일 옆 `relay.json` 에 저장하고 화면에 한 번 보여 줍니다. `Ctrl+C` 로 끝냅니다.
@@ -58,7 +71,11 @@ BluePhoneRelay --port 9650
 {
   "port": 9650,
   "key": "접속-키",
-  "maxClients": 500
+  "maxClients": 500,
+  "allowNotes": true,
+  "allowChat": true,
+  "allowFiles": true,
+  "autoUpdate": true
 }
 ```
 
@@ -67,6 +84,8 @@ BluePhoneRelay --port 9650
 | `port` | 받을 TCP 포트. 파란전화기 연결과 `/health` 를 같은 포트로 받습니다 |
 | `key` | 접속 키 (8자 이상). `BluePhoneRelay --gen-key` 로 새로 만들 수 있습니다 |
 | `maxClients` | 동시에 접속할 수 있는 최대 인원 |
+| `allowNotes` · `allowChat` · `allowFiles` | 쪽지 · 대화 · 파일 전송 허용 (false 면 막음) |
+| `autoUpdate` | 새 버전 자동 업데이트 (Linux 는 `--no-update` 로도 끌 수 있음) |
 
 명령줄 옵션 `--port` · `--key` · `--max` · `--config`, 환경 변수 `BLUEPHONE_RELAY_PORT` · `BLUEPHONE_RELAY_KEY` 로도 지정할 수 있습니다 (우선순위: 명령줄 > 환경 변수 > 설정 파일). 키를 바꾸면 파란전화기 쪽 키도 같이 바꿔야 합니다.
 
@@ -84,11 +103,11 @@ BluePhoneRelay --port 9650
 
 ```
 GET http://서버주소:9650/health
-→ 200 {"status":"ok","service":"bluephone-relay","version":"1.0.0","port":9650,"clients":12,"uptimeSec":86400,"logging":false}
+→ 200 {"status":"ok","service":"bluephone-relay","version":"1.1.0","port":9650,"clients":12,"uptimeSec":86400,"logging":false}
 ```
 
 - 서버가 꺼져 있거나 문제가 있으면 연결이 안 되거나 200 이 아닌 응답이 옵니다.
-- 서버 안에서는 `BluePhoneRelay --health` (정상이면 종료 코드 0) 로도 확인할 수 있습니다.
+- Linux 서버 안에서는 `BluePhoneRelay --health` (정상이면 종료 코드 0) 로도 확인할 수 있습니다.
 - 접속한 사람의 ID · 이름 · 주소 같은 정보는 내보내지 않습니다.
 - 파란전화기도 15초마다 각 중계 서버에 확인 신호를 보내 응답 시간을 재고, 40초 넘게 답이 없으면 끊긴 것으로 보고 다시 연결합니다.
 
@@ -97,3 +116,12 @@ GET http://서버주소:9650/health
 - 접속 키가 든 `relay.json` 은 관리자(설치 스크립트 기준 서비스 계정)만 읽을 수 있게 설정됩니다.
 - 키가 틀린 접속은 1초 늦게 거절해 키 맞히기 시도를 늦춥니다. 인증 전 연결은 10초 안에 끝내지 않으면 끊습니다.
 - 각 파란전화기의 ID 는 서버가 확인한 값으로 바꿔 넘기므로 다른 사람 행세를 할 수 없습니다.
+
+## 허용할 기능 — 어떻게 막나요?
+
+중계 서버는 내용을 열어 볼 수 없으므로(종단 간 암호), 파란전화기가 중계로 연결을 열 때마다 **용도(쪽지 · 대화 · 파일 받기)를 먼저 알리고** 서버가 그 용도가 허용됐는지 확인합니다.
+
+- 막힌 용도의 연결은 서버가 바로 거절하고, 파란전화기는 "중계 서버에서 ○○ 기능을 꺼 두었습니다"로 알려 줍니다. 막힌 메시지는 대기열에 쌓지 않고 실패로 표시합니다.
+- 파일 전송을 끄면 첨부 파일이 있는 쪽지 · 대화도 보내지 않고, 예전에 받은 파일 받기도 막힙니다.
+- 파일 전송을 껐을 때는 용도를 속이거나 알리지 않은 연결이라도 1MB 넘게 보내면 서버가 끊습니다.
+- 파란전화기 설정 › 중계 서버의 상태 줄에 "꺼짐: 대화 · 파일" 처럼 막힌 기능이 보입니다.

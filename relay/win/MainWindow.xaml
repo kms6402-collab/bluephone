@@ -1,0 +1,154 @@
+<Window x:Class="BluePhone.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="파란전화기 중계 서버" Width="430" SizeToContent="Height" ResizeMode="CanMinimize"
+        WindowStartupLocation="CenterScreen" Background="White" Foreground="#1F2328"
+        FontFamily="Segoe UI, Malgun Gothic" FontSize="13"
+        UseLayoutRounding="True" SnapsToDevicePixels="True">
+    <Window.Resources>
+        <SolidColorBrush x:Key="Line" Color="#D0D7DE"/>
+        <SolidColorBrush x:Key="Muted" Color="#656D76"/>
+
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="#F6F8FA"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+            <Setter Property="Foreground" Value="#1F2328"/>
+            <Setter Property="Padding" Value="12,0"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="MinWidth" Value="56"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="#EEF1F4"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="#E4E8EC"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="b" Property="BorderBrush" Value="#0969DA"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="TextBox">
+            <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Padding" Value="5,0"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="b" Background="White" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="5">
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="b" Property="BorderBrush" Value="#0969DA"/>
+                            </Trigger>
+                            <Trigger Property="IsReadOnly" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="#F6F8FA"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="Head" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,18,0,6"/>
+        </Style>
+        <Style x:Key="Note" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style TargetType="Hyperlink">
+            <Setter Property="Foreground" Value="#0969DA"/>
+            <Setter Property="TextDecorations" Value="{x:Null}"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="TextDecorations" Value="Underline"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
+    <StackPanel Margin="20,16,20,16">
+        <!-- 상태 -->
+        <Border BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="6" Padding="14,11">
+            <DockPanel>
+                <Button x:Name="ToggleBtn" DockPanel.Dock="Right" Content="중지" VerticalAlignment="Center" Click="Toggle_Click"/>
+                <Ellipse x:Name="Dot" Width="9" Height="9" Margin="1,0,11,0" VerticalAlignment="Center" Fill="#1A7F37"/>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="StateText" FontWeight="SemiBold" Text="실행 중"/>
+                    <TextBlock x:Name="StateSub" Style="{StaticResource Note}" Margin="0,2,8,0"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- 포트 -->
+        <TextBlock Text="포트" Style="{StaticResource Head}"/>
+        <StackPanel Orientation="Horizontal">
+            <TextBox x:Name="PortBox" Width="84" MaxLength="5" TextChanged="PortBox_TextChanged" KeyDown="PortBox_KeyDown"
+                     PreviewTextInput="PortBox_PreviewTextInput" InputMethod.IsInputMethodEnabled="False"/>
+            <Button x:Name="PortApply" Content="적용" Margin="8,0,0,0" IsEnabled="False" Click="PortApply_Click"/>
+        </StackPanel>
+        <TextBlock Style="{StaticResource Note}" Margin="0,6,0,0"
+                   Text="방화벽에서 이 포트(TCP)를 열어 두세요. 바꾸면 파란전화기에 넣은 주소의 포트도 함께 바꿔야 합니다."/>
+
+        <!-- 접속 키 -->
+        <TextBlock Text="접속 키" Style="{StaticResource Head}"/>
+        <DockPanel>
+            <Button x:Name="CopyBtn" DockPanel.Dock="Right" Content="복사" Margin="8,0,0,0" Click="Copy_Click"/>
+            <TextBox x:Name="KeyBox" IsReadOnly="True" FontFamily="Consolas" FontSize="12.5"/>
+        </DockPanel>
+        <DockPanel Margin="0,6,0,0">
+            <TextBlock DockPanel.Dock="Right" FontSize="12" Margin="12,0,0,0">
+                <Hyperlink Click="NewKey_Click">새 키 만들기</Hyperlink>
+            </TextBlock>
+            <TextBlock Style="{StaticResource Note}" Text="파란전화기 설정 › 중계 서버에 같은 키를 넣습니다."/>
+        </DockPanel>
+
+        <!-- 허용할 기능 -->
+        <TextBlock Text="허용할 기능" Style="{StaticResource Head}"/>
+        <StackPanel Orientation="Horizontal">
+            <CheckBox x:Name="AllowNoteBox" Content="쪽지" VerticalContentAlignment="Center" Click="Allow_Click"/>
+            <CheckBox x:Name="AllowChatBox" Content="대화" Margin="20,0,0,0" VerticalContentAlignment="Center" Click="Allow_Click"/>
+            <CheckBox x:Name="AllowFileBox" Content="파일 전송" Margin="20,0,0,0" VerticalContentAlignment="Center" Click="Allow_Click"/>
+        </StackPanel>
+        <TextBlock Style="{StaticResource Note}" Margin="0,6,0,0"
+                   Text="끈 기능은 이 서버를 거쳐 주고받을 수 없습니다. 바꾸면 접속 중인 파란전화기에도 바로 적용됩니다."/>
+
+        <CheckBox x:Name="AutoStartBox" Content="Windows에 로그인하면 자동으로 시작" Margin="0,20,0,0"
+                  VerticalContentAlignment="Center" Click="AutoStart_Click"/>
+        <CheckBox x:Name="AutoUpdateBox" Content="새 버전이 나오면 자동으로 업데이트" Margin="0,8,0,0"
+                  VerticalContentAlignment="Center" Click="AutoUpdate_Click"/>
+
+        <Border Height="1" Background="#E6E9ED" Margin="0,16,0,12"/>
+
+        <TextBlock x:Name="AddrText" Style="{StaticResource Note}"/>
+        <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0">
+            <Run Text="상태 확인"/>
+            <Hyperlink x:Name="HealthLink" Click="Health_Click"><Run x:Name="HealthRun"/></Hyperlink>
+        </TextBlock>
+        <DockPanel Margin="0,4,0,0">
+            <TextBlock x:Name="VerText" DockPanel.Dock="Right" Style="{StaticResource Note}" Foreground="#8C959F" Margin="12,0,0,0"/>
+            <TextBlock Style="{StaticResource Note}" Text="대화 내용과 접속 기록은 저장하지 않습니다."/>
+        </DockPanel>
+    </StackPanel>
+</Window>
