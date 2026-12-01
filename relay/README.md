@@ -21,6 +21,8 @@
 
 ### Windows (창 프로그램)
 
+<p align="center"><img src="https://raw.githubusercontent.com/kms6402-collab/bluephone/main/docs/relay.png" width="360" alt="중계 서버 창"></p>
+
 `BluePhoneRelay v1.1.0.exe` 를 실행하면 됩니다. 설치가 필요 없고(Windows 10/11 기본 .NET Framework 4.8), 바로 서버가 시작됩니다.
 
 - **상태**: 실행 중 · 포트 · 접속 인원 · 가동 시간, 시작 / 중지
@@ -116,6 +118,14 @@ GET http://서버주소:9650/health
 - 접속 키가 든 `relay.json` 은 관리자(설치 스크립트 기준 서비스 계정)만 읽을 수 있게 설정됩니다.
 - 키가 틀린 접속은 1초 늦게 거절해 키 맞히기 시도를 늦춥니다. 인증 전 연결은 10초 안에 끝내지 않으면 끊습니다.
 - 각 파란전화기의 ID 는 서버가 확인한 값으로 바꿔 넘기므로 다른 사람 행세를 할 수 없습니다.
+
+## 업데이트
+
+- **자동 업데이트**(기본 켜짐): 시작하고 잠시 뒤, 그리고 6시간마다 GitHub 최신 릴리스를 확인합니다. 새 버전이 있으면 받아서 SHA-256 을 확인하고, 실행 파일을 바꾼 뒤 같은 설정으로 다시 시작합니다. 설정 · 접속 키는 그대로이고, 접속 중인 파란전화기는 몇 초 안에 다시 연결됩니다.
+- 끄기: Windows 창의 *새 버전이 나오면 자동으로 업데이트* 체크를 풀거나, `relay.json` 의 `"autoUpdate": false` (Linux 는 `--no-update` 도 가능).
+- **v1.0.0 에서 올릴 때**: v1.0.0 에는 자동 업데이트가 없으므로 한 번만 직접 바꿉니다.
+  - Linux: 새 tar.gz 를 풀고 `sudo bash install.sh 포트` 를 다시 실행 (접속 키 유지)
+  - Windows: 예약 작업으로 설치했다면 새 묶음에서 `install-windows.ps1 -Port 포트` 를 다시 실행, 아니면 새 `BluePhoneRelay v1.1.0.exe` 를 실행 (예전 `relay.json` 을 같은 폴더에 두면 키 유지)
 
 ## 허용할 기능 — 어떻게 막나요?
 
