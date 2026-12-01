@@ -1,3 +1,6 @@
 # macOS 패키징 파일은 LF 로 (셸 스크립트 · plist)
 mac/packaging/** text eol=lf
 mac/packaging/*.png binary
+# 중계 서버 Linux 설치 파일도 LF 로
+relay/packaging/*.sh text eol=lf
+relay/packaging/*.service text eol=lf

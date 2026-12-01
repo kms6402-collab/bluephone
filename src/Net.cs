@@ -34,12 +34,22 @@ namespace BluePhone
         public Func<IEnumerable<string>> ExtraTargets { get; set; }
         public Func<byte[]> AvatarProvider { get; set; }
 
-        public event Action<Packet, IPAddress> HelloReceived;
+        /// <summary>접속 알림 (정보, 주소). 주소는 "IP" 또는 중계 서버를 거친 외부 동료면 "relay:ID"</summary>
+        public event Action<Packet, string> HelloReceived;
         public event Action<string> ByeReceived;
-        public event Action<Packet, IPAddress> MessageReceived;
+        public event Action<Packet, string> MessageReceived;
         public event Action<string, string> ReadReceived;   // msgId, fromId
         /// <summary>상대가 글자를 입력 중 (t=typing · id · room · on)</summary>
         public event Action<Packet> TypingReceived;
+
+        /// <summary>중계 서버(외부 동료) 연결 묶음</summary>
+        public RelayHub Relay { get; } = new RelayHub();
+
+        public NetService()
+        {
+            Relay.HelloReceived += (p, addr) => HelloReceived?.Invoke(p, addr);
+            Relay.Incoming = (s, addr) => HandleStream(s, addr);
+        }
 
         public void Start(int port)
         {
@@ -65,6 +75,7 @@ namespace BluePhone
             p["t"] = "hello";
             p["reply"] = wantReply;
             var data = Encode(p);
+            Relay.Announce(p);
             // 목록은 지금(UI 스레드) 만들고, PC 이름 조회(DNS) · 전송은 백그라운드에서 → 조회가 느려도 창이 멈추지 않음
             var extra = ExtraTargets?.Invoke()?.ToList() ?? new List<string>();
             Task.Run(() =>
@@ -76,6 +87,7 @@ namespace BluePhone
 
         public void SayBye(string myId)
         {
+            Relay.Bye();
             var data = Encode(new Packet { ["app"] = AppTag, ["t"] = "bye", ["id"] = myId });
             var extra = (ExtraTargets?.Invoke() ?? Enumerable.Empty<string>())
                 .Where(h => TrySplit(h, out var host, out _, Port) && IPAddress.TryParse(host, out _)).ToList();
@@ -183,7 +195,7 @@ namespace BluePhone
                     switch (Str(p, "t"))
                     {
                         case "hello":
-                            HelloReceived?.Invoke(p, r.RemoteEndPoint.Address);
+                            HelloReceived?.Invoke(p, r.RemoteEndPoint.Address.ToString());
                             if (Bool(p, "reply"))
                             {
                                 var me = HelloFactory();
@@ -224,9 +236,24 @@ namespace BluePhone
                 try
                 {
                     c.ReceiveTimeout = 15000;
-                    var (ch, p) = await Channel.Accept(c.GetStream()).ConfigureAwait(false);
+                    await HandleStream(c.GetStream(), ((IPEndPoint)c.Client.RemoteEndPoint).Address.ToString()).ConfigureAwait(false);
+                }
+                catch { }
+            }
+        }
+
+        /// <summary>받은 요청 하나 처리 (직접 TCP 연결 · 중계 서버를 거친 연결 공통). ip 는 "IP" 또는 "relay:ID"</summary>
+        async Task HandleStream(Stream stream, string ip)
+        {
+            {
+                try
+                {
+                    var (ch, p) = await Channel.Accept(stream).ConfigureAwait(false);
                     if (p == null || Str(p, "app") != AppTag) return;
-                    var ip = ((IPEndPoint)c.Client.RemoteEndPoint).Address;
+                    // 중계 서버를 거친 요청은 종단 간 암호 연결만 받음
+                    if (RelayHub.IsRelay(ip) && !ch.Secure) return;
+                    // 중계 서버가 확인한 보낸 사람과 다른 ID 를 내세우면 받지 않음 (사칭 방지)
+                    if (RelayHub.IsRelay(ip) && (Str(p, "from") ?? Str(p, "id")) is string who && who != RelayHub.IdOf(ip)) return;
                     p["_secure"] = ch.Secure;
                     var ok = new Packet { ["app"] = AppTag, ["ok"] = true };
                     switch (Str(p, "t"))
@@ -302,8 +329,23 @@ namespace BluePhone
         /// <summary>상대가 새 버전으로 바뀌었을 수 있으니(hello 에 enc 표시) 평문 기억을 지움</summary>
         public void MarkSecureCapable(string ip, int port) => _legacy.TryRemove(ip + ":" + port, out _);
 
-        async Task<(TcpClient c, Channel ch)> Open(string ip, int port, int timeoutMs)
+        async Task<(IDisposable c, Channel ch)> Open(string ip, int port, int timeoutMs)
         {
+            if (RelayHub.IsRelay(ip))
+            {
+                // 외부 동료: 중계 서버를 거친 가상 연결 위에 상대와 직접 암호 채널을 맺음 (중계 서버는 내용을 볼 수 없음)
+                var rs = Relay.Open(RelayHub.IdOf(ip));
+                try
+                {
+                    var hs = Channel.ConnectSecure(rs);
+                    if (await Task.WhenAny(hs, Task.Delay(Math.Max(timeoutMs, 8000))).ConfigureAwait(false) != hs)
+                        throw new TimeoutException("중계 서버를 거쳐 상대에게 연결할 수 없습니다.");
+                    var rch = await hs.ConfigureAwait(false);
+                    if (rch == null) throw new IOException("상대와 암호 연결을 맺지 못했습니다.");
+                    return (rs, rch);
+                }
+                catch { rs.Dispose(); throw; }
+            }
             var key = ip + ":" + port;
             int first = _legacy.TryGetValue(key, out var since) && DateTime.Now - since < TimeSpan.FromHours(1) ? 1 : 0;
             for (int attempt = first; attempt < 2; attempt++)
@@ -431,6 +473,7 @@ namespace BluePhone
         public void Dispose()
         {
             _cts.Cancel();
+            try { Relay.Dispose(); } catch { }
             try { _udp?.Close(); } catch { }
             try { _tcp?.Stop(); } catch { }
         }

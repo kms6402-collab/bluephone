@@ -204,12 +204,19 @@ namespace BluePhone
                         Log($"  msg {(m.Outgoing ? "→" : "←")} {m.FromName}: {m.Text} sys={m.Sys} read={m.Read} meta={m.Meta} mentionsMe={m.MentionsMe} invitesMe={m.InvitesMe}");
                     break;
                 }
-#if MAC
                 case "note":
                 {
                     var p = await WaitPeer(core);
                     var m = await core.Send(new[] { p }, arg, null, false, false);
-                    Log($"note sent failed={m.Failed}");
+                    Log($"note sent to {p.DisplayName} via={p.Ip} failed={m.Failed} pending={m.PendingTo.Count}");
+                    break;
+                }
+                case "noteall":
+                {
+                    // 온라인 · 오프라인 상관없이 아는 동료 모두에게 (오프라인이면 대기열)
+                    var to = core.Peers.Where(x => x.Id != core.Settings.Id).ToList();
+                    var m = await core.Send(to, arg, null, false, false);
+                    Log($"noteall to {to.Count} failed={m.Failed} pending={m.PendingTo.Count}");
                     break;
                 }
                 case "file":
@@ -219,11 +226,57 @@ namespace BluePhone
                     Log($"file sent failed={m.Failed}");
                     break;
                 }
+                case "getfile":
+                {
+                    // 받은 파일 중 가장 최근 것을 데이터 폴더에 받기
+                    var m = core.History.FirstOrDefault(x => !x.Outgoing && x.Files != null && x.Files.Count > 0)
+                            ?? throw new InvalidOperationException("받은 파일 없음");
+                    var f = m.Files[0];
+                    var dest = System.IO.Path.Combine(Store.Dir, "got_" + f.Name);
+                    await core.DownloadFile(m, f, dest);
+                    Log($"getfile {f.Name} from={m.PeerIp} size={(System.IO.File.Exists(dest) ? new System.IO.FileInfo(dest).Length : -1)}");
+                    break;
+                }
+                case "relay":
+                {
+                    // relay:주소|키,주소|키  (빈 값이면 해제)
+                    core.Settings.RelayServers = arg.Split(',').Where(x => x.Contains("|")).Select(x => x.Split('|'))
+                        .Select(a => new RelayServer { Address = a[0], Key = Secret.Protect(a[1]) }).ToList();
+                    core.ApplyRelays();
+                    Store.SaveSettings(core.Settings);
+                    break;
+                }
+                case "relaytest":
+                {
+                    foreach (var x in arg.Split(',').Where(x => x.Contains("|")).Select(x => x.Split('|')))
+                    {
+                        try { Log($"relaytest {x[0]} → {await RelayHub.Test(x[0], x[1], core.Settings.Id)}"); }
+                        catch (Exception ex) { Log($"relaytest {x[0]} → 실패: {ex.Message}"); }
+                    }
+                    break;
+                }
+                case "relaystatus":
+                {
+                    foreach (var l in core.Net.Relay.Links) Log($"relay {l.Address} {l.State} {l.StatusText}");
+                    foreach (var p in core.Peers) Log($"  peer {p.DisplayName} online={p.IsOnline} ip={p.Ip} via={p.ViaRelay} sub={p.SubText}");
+                    break;
+                }
+                case "inbox":
+                {
+                    foreach (var m in core.History.Take(int.TryParse(arg, out var k) ? k : 8))
+                        Log($"  hist {(m.Outgoing ? "→" : "←")} {m.FromName}: {m.Text} files={m.Files?.Count ?? 0} pending={m.PendingTo?.Count ?? 0} failed={m.Failed}");
+                    break;
+                }
+                case "settings":
+                {
+                    var sw = new SettingsWindow(core);
+                    sw.Show();
+                    if (arg == "relay") sw.ScrollToRelay();
+                    break;
+                }
+#if MAC
                 case "compose":
                     core.Compose((await WaitPeer(core)) is Peer cp ? new[] { cp } : null);
-                    break;
-                case "settings":
-                    new SettingsWindow(core).Show();
                     break;
                 case "notice":
                     core.ShowNotice("안내 테스트", "**굵게** 와 링크 https://example.com 가 있는 안내입니다.", "확인", null);

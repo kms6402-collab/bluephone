@@ -63,6 +63,9 @@ namespace BluePhone
             VersionText.Text = "버전 " + AppInfo.VersionText;
             AppNameText.Text = AppInfo.Name;
             ExeText.Text = $"프로세스 이름  {Process.GetCurrentProcess().ProcessName}\n실행 파일  {Native.ExePath}";
+            BuildRelayRows(s);
+            core.RelayChanged += RefreshRelayStatus;
+            Closed += (o, e) => core.RelayChanged -= RefreshRelayStatus;
             MyIps.Text = "이 PC 주소  " + string.Join(", ", LocalIps().Select(ip => $"{ip}:{s.Port}")) + "  — 동료가 이 주소로 나를 추가할 수 있습니다";
 
             TgChk.IsChecked = s.TelegramEnabled;
@@ -382,6 +385,136 @@ namespace BluePhone
 
         void Cancel_Click(object sender, RoutedEventArgs e) => Close();
 
+        // ───────────── 중계 서버 ─────────────
+
+        /// <summary>중계 서버 항목이 보이도록 스크롤 (트레이 메뉴 · 알림에서 바로 열 때)</summary>
+        public void ScrollToRelay() => Dispatcher.BeginInvoke(new Action(() => RelayPanel.BringIntoView(new Rect(0, -60, 10, 420))), System.Windows.Threading.DispatcherPriority.Loaded);
+
+        sealed class RelayRow
+        {
+            public System.Windows.Controls.CheckBox On;
+            public System.Windows.Controls.TextBox Addr;
+            public System.Windows.Controls.PasswordBox Key;
+            public System.Windows.Controls.TextBlock Status;
+            public string TestResult;
+        }
+        readonly System.Collections.Generic.List<RelayRow> _relayRows = new System.Collections.Generic.List<RelayRow>();
+
+        void BuildRelayRows(AppSettings s)
+        {
+            var saved = s.RelayServers ?? new System.Collections.Generic.List<RelayServer>();
+            for (int i = 0; i < RelayHub.MaxServers; i++)
+            {
+                var cfg = i < saved.Count ? saved[i] : null;
+                var row = new RelayRow();
+                var g = new System.Windows.Controls.Grid();
+                g.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = GridLength.Auto });
+                g.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                g.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(8) });
+                g.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(170) });
+                row.On = new System.Windows.Controls.CheckBox
+                {
+                    IsChecked = cfg?.Enabled ?? true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0),
+                    ToolTip = "끄면 이 중계 서버에는 연결하지 않습니다",
+                };
+                row.Addr = new System.Windows.Controls.TextBox
+                {
+                    Style = (Style)FindResource("Field"), Text = cfg?.Address ?? "",
+                    Tag = (i == 0 ? "중계 서버 주소:포트 (예: relay.example.com:9650)" : $"{i + 1}번째 중계 서버 (선택 · 이중화)"),
+                };
+                row.Key = new System.Windows.Controls.PasswordBox { Style = (Style)FindResource("PassField"), ToolTip = "접속 키 (중계 서버의 relay.json 에 있는 key)" };
+                row.Key.Password = Secret.Unprotect(cfg?.Key);
+                // 비밀번호 칸은 안내 문구가 없어 위에 겹쳐 표시 (입력하면 숨김)
+                var keyPh = new System.Windows.Controls.TextBlock { Text = "접속 키", Margin = new Thickness(11, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
+                keyPh.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "Faint");
+                keyPh.Visibility = row.Key.Password.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+                row.Key.PasswordChanged += (o, e) => keyPh.Visibility = row.Key.Password.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+                var keyCell = new System.Windows.Controls.Grid();
+                keyCell.Children.Add(row.Key); keyCell.Children.Add(keyPh);
+                System.Windows.Controls.Grid.SetColumn(row.Addr, 1);
+                System.Windows.Controls.Grid.SetColumn(keyCell, 3);
+                g.Children.Add(row.On); g.Children.Add(row.Addr); g.Children.Add(keyCell);
+                row.Status = new System.Windows.Controls.TextBlock { FontSize = 12, Margin = new Thickness(24, 4, 0, 10), TextWrapping = TextWrapping.Wrap };
+                var box = new System.Windows.Controls.StackPanel();
+                box.Children.Add(g); box.Children.Add(row.Status);
+                RelayPanel.Children.Add(box);
+                row.Addr.TextChanged += (o, e) => { row.TestResult = null; RefreshRelayStatus(); };
+                row.Key.PasswordChanged += (o, e) => { row.TestResult = null; RefreshRelayStatus(); };
+                row.On.Click += (o, e) => RefreshRelayStatus();
+                _relayRows.Add(row);
+            }
+            RefreshRelayStatus();
+        }
+
+        /// <summary>줄마다 지금 연결 상태 (헬스 체크 결과)를 바로 표시</summary>
+        void RefreshRelayStatus()
+        {
+            if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(new Action(RefreshRelayStatus)); return; }
+            var links = _core.Net.Relay.Links;
+            var saved = _core.Settings.RelayServers ?? new System.Collections.Generic.List<RelayServer>();
+            foreach (var row in _relayRows)
+            {
+                var addr = row.Addr.Text.Trim();
+                string text; string brush;
+                if (addr.Length == 0) { text = ""; brush = "Faint"; }
+                else if (row.TestResult != null) { text = row.TestResult; brush = row.TestResult.StartsWith("● 확인: 정상") ? "Ok" : row.TestResult.StartsWith("…") ? "Faint" : "Danger"; }
+                else if (row.On.IsChecked != true) { text = "○ 사용 안 함"; brush = "Faint"; }
+                else
+                {
+                    var link = links.FirstOrDefault(l => l.Address == addr && l.Key == row.Key.Password);
+                    if (link == null) { text = "○ 저장하면 연결합니다"; brush = "Faint"; }
+                    else
+                    {
+                        text = "● " + link.StatusText;
+                        brush = link.State == RelayState.Online ? "Ok" : link.State == RelayState.Connecting ? "Warn" : "Danger";
+                    }
+                }
+                row.Status.Text = text;
+                row.Status.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+                if (brush == "Ok") row.Status.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1F, 0xA9, 0x71));
+                else row.Status.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, brush);
+            }
+        }
+
+        System.Collections.Generic.List<RelayServer> ReadRelays(out string error)
+        {
+            error = null;
+            var list = new System.Collections.Generic.List<RelayServer>();
+            foreach (var row in _relayRows)
+            {
+                var addr = row.Addr.Text.Trim();
+                if (addr.Length == 0) continue;
+                if (!NetService.TrySplit(addr, out _, out _, RelayProto.DefaultPort))
+                {
+                    error = $"'{addr}' 는 올바른 주소가 아닙니다.\n예) relay.example.com:9650 또는 203.0.113.10:9650";
+                    return null;
+                }
+                if (row.On.IsChecked == true && row.Key.Password.Trim().Length == 0)
+                {
+                    error = $"'{addr}' 의 접속 키를 입력해 주세요. 중계 서버 설정 파일(relay.json)의 key 값입니다.";
+                    return null;
+                }
+                list.Add(new RelayServer { Address = addr, Key = Secret.Protect(row.Key.Password.Trim()), Enabled = row.On.IsChecked == true });
+            }
+            return list;
+        }
+
+        async void RelayTest_Click(object sender, RoutedEventArgs e)
+        {
+            var rows = _relayRows.Where(r => r.Addr.Text.Trim().Length > 0).ToList();
+            if (rows.Count == 0) { Dialog.Alert(this, "중계 서버", "확인할 중계 서버 주소를 먼저 입력해 주세요."); return; }
+            RelayTestBtn.IsEnabled = false;
+            foreach (var r in rows) { r.TestResult = "… 확인 중"; }
+            RefreshRelayStatus();
+            await System.Threading.Tasks.Task.WhenAll(rows.Select(async r =>
+            {
+                try { r.TestResult = "● 확인: " + await RelayHub.Test(r.Addr.Text.Trim(), r.Key.Password.Trim(), _core.Settings.Id); }
+                catch (Exception ex) { r.TestResult = "● 확인 실패: " + ex.Message; }
+                RefreshRelayStatus();
+            }));
+            RelayTestBtn.IsEnabled = true;
+        }
+
         void Save_Click(object sender, RoutedEventArgs e)
         {
             var s = _core.Settings;
@@ -433,8 +566,13 @@ namespace BluePhone
             s.ManualHosts = HostsBox.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
                                  .Select(x => x.Trim()).Where(x => x.Length > 0).Distinct().ToList();
 
+            var relays = ReadRelays(out var relayError);
+            if (relayError != null) { Dialog.Alert(this, "중계 서버 주소를 확인해 주세요", relayError); return; }
+            s.RelayServers = relays;
+
             if (!Store.CustomDir) Native.SetAutoStart(s.AutoStart);
             _core.ProfileChanged();
+            _core.ApplyRelays();
             Close();
             _core.Telegram?.Apply();
 

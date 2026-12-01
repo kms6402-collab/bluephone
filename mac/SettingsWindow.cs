@@ -46,8 +46,10 @@ namespace BluePhone
             Content = Build();
             Load();
             if (core.Telegram != null) core.Telegram.StateChanged += RefreshTgSafe;
+            core.RelayChanged += RefreshRelaySafe;
             Closed += (o, e) =>
             {
+                core.RelayChanged -= RefreshRelaySafe;
                 if (core.Telegram != null) core.Telegram.StateChanged -= RefreshTgSafe;
                 if (_pairing != null) { _pairing.Cancel(); _pairing = null; core.Telegram?.Apply(); }
             };
@@ -283,6 +285,16 @@ namespace BluePhone
             p.Children.Add(_hosts);
             p.Children.Add(Help("다른 대역 · 포트가 다른 컴퓨터 · UDP 가 막힌 컴퓨터처럼 자동으로 찾지 못하는 곳을 등록합니다. 메인 창 ⋯ 메뉴 › IP 주소로 동료 추가로도 넣을 수 있습니다", 6));
             p.Children.Add(Help("이 컴퓨터 주소  " + string.Join(", ", LocalIps().Select(ip => $"{ip}:{_core.Settings.Port}")) + "  — 동료가 이 주소로 나를 추가할 수 있습니다", 10));
+
+            // 중계 서버
+            p.Children.Add(Section("중계 서버 (외부 연결)"));
+            p.Children.Add(Help("재택 · 지사처럼 사내망 밖에 있는 동료와 쪽지 · 대화 · 파일을 주고받을 때 씁니다. 2~3개를 등록하면 모두 동시에 연결해 한 곳이 멈춰도 계속 통신합니다(이중화). 중계 서버가 모두 끊기면 외부 동료와는 통신하지 않고, 보낸 메시지는 보관했다가 복구되면 전달합니다.", 0));
+            var relayBox = _relayBox = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
+            BuildRelayRows(relayBox);
+            p.Children.Add(relayBox);
+            _relayTestBtn = Btn("연결 확인", "outline", RelayTest);
+            p.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 4, 0, 0), Children = { _relayTestBtn, Help("저장하기 전에도 실제로 접속해 확인합니다", 0).Also(t => t.VerticalAlignment = VerticalAlignment.Center) } });
+            p.Children.Add(Help("중계 서버는 내용을 저장하지 않고 넘겨 주기만 합니다. 쪽지 · 파일은 상대 파란전화기와 직접 맺은 암호로 감싸져 있어 중계 서버에서도 볼 수 없습니다.", 8));
 
             // 정보
             p.Children.Add(Section("정보"));
@@ -585,6 +597,119 @@ namespace BluePhone
                 _core.DeleteHistory(_core.History.ToList());
         }
 
+        // ───────────── 중계 서버 ─────────────
+
+        sealed class RelayRow
+        {
+            public CheckBox On;
+            public TextBox Addr, Key;
+            public TextBlock Status;
+            public string TestResult;
+        }
+        readonly List<RelayRow> _relayRows = new List<RelayRow>();
+        Button _relayTestBtn;
+        StackPanel _relayBox;
+
+        /// <summary>중계 서버 항목이 보이도록 스크롤</summary>
+        public void ScrollToRelay() => Avalonia.Threading.Dispatcher.UIThread.Post(() => _relayBox?.BringIntoView(new Rect(0, -60, 10, 420)), Avalonia.Threading.DispatcherPriority.Background);
+
+        void BuildRelayRows(StackPanel host)
+        {
+            var saved = _core.Settings.RelayServers ?? new List<RelayServer>();
+            for (int i = 0; i < RelayHub.MaxServers; i++)
+            {
+                var cfg = i < saved.Count ? saved[i] : null;
+                var row = new RelayRow();
+                row.On = new CheckBox { IsChecked = cfg?.Enabled ?? true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+                ToolTip.SetTip(row.On, "끄면 이 중계 서버에는 연결하지 않습니다");
+                row.Addr = Field(i == 0 ? "중계 서버 주소:포트 (예: relay.example.com:9650)" : $"{i + 1}번째 중계 서버 (선택 · 이중화)");
+                row.Addr.Text = cfg?.Address ?? "";
+                row.Key = new TextBox { PasswordChar = '•', Watermark = "접속 키", Width = 150, Margin = new Thickness(8, 0, 0, 0) }.Cls("field");
+                row.Key.Text = Secret.Unprotect(cfg?.Key);
+                var line = new DockPanel();
+                line.Children.Add(row.On.Dock(Dock.Left));
+                line.Children.Add(row.Key.Dock(Dock.Right));
+                line.Children.Add(row.Addr);
+                row.Status = new TextBlock { FontSize = 12, Margin = new Thickness(28, 4, 0, 10), TextWrapping = TextWrapping.Wrap };
+                host.Children.Add(new StackPanel { Children = { line, row.Status } });
+                row.Addr.PropertyChanged += (o, e) => { if (e.Property == TextBox.TextProperty) { row.TestResult = null; RefreshRelay(); } };
+                row.Key.PropertyChanged += (o, e) => { if (e.Property == TextBox.TextProperty) { row.TestResult = null; RefreshRelay(); } };
+                row.On.IsCheckedChanged += (o, e) => RefreshRelay();
+                _relayRows.Add(row);
+            }
+            RefreshRelay();
+        }
+
+        void RefreshRelaySafe() => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshRelay);
+
+        /// <summary>줄마다 지금 연결 상태 (헬스 체크 결과)를 바로 표시</summary>
+        void RefreshRelay()
+        {
+            var links = _core.Net.Relay.Links;
+            foreach (var row in _relayRows)
+            {
+                var addr = (row.Addr.Text ?? "").Trim();
+                string text, brush;
+                if (addr.Length == 0) { text = ""; brush = "Faint"; }
+                else if (row.TestResult != null) { text = row.TestResult; brush = row.TestResult.StartsWith("● 확인: 정상") ? "Ok" : row.TestResult.StartsWith("…") ? "Faint" : "Danger"; }
+                else if (row.On.IsChecked != true) { text = "○ 사용 안 함"; brush = "Faint"; }
+                else
+                {
+                    var link = links.FirstOrDefault(l => l.Address == addr && l.Key == (row.Key.Text ?? ""));
+                    if (link == null) { text = "○ 저장하면 연결합니다"; brush = "Faint"; }
+                    else
+                    {
+                        text = "● " + link.StatusText;
+                        brush = link.State == RelayState.Online ? "Ok" : link.State == RelayState.Connecting ? "Warn" : "Danger";
+                    }
+                }
+                row.Status.Text = text;
+                row.Status.IsVisible = text.Length > 0;
+                row.Status.Foreground = brush == "Ok" ? new SolidColorBrush(Color.FromRgb(0x1F, 0xA9, 0x71)) : Ui.Brush(brush);
+            }
+        }
+
+        List<RelayServer> ReadRelays(out string error)
+        {
+            error = null;
+            var list = new List<RelayServer>();
+            foreach (var row in _relayRows)
+            {
+                var addr = (row.Addr.Text ?? "").Trim();
+                if (addr.Length == 0) continue;
+                if (!NetService.TrySplit(addr, out _, out _, RelayProto.DefaultPort))
+                {
+                    error = $"'{addr}' 는 올바른 주소가 아닙니다.\n예) relay.example.com:9650 또는 203.0.113.10:9650";
+                    return null;
+                }
+                var key = (row.Key.Text ?? "").Trim();
+                if (row.On.IsChecked == true && key.Length == 0)
+                {
+                    error = $"'{addr}' 의 접속 키를 입력해 주세요. 중계 서버 설정 파일(relay.json)의 key 값입니다.";
+                    return null;
+                }
+                list.Add(new RelayServer { Address = addr, Key = Secret.Protect(key), Enabled = row.On.IsChecked == true });
+            }
+            return list;
+        }
+
+        async void RelayTest()
+        {
+            var rows = _relayRows.Where(r => (r.Addr.Text ?? "").Trim().Length > 0).ToList();
+            if (rows.Count == 0) { await Dialog.Alert(this, "중계 서버", "확인할 중계 서버 주소를 먼저 입력해 주세요."); return; }
+            _relayTestBtn.IsEnabled = false;
+            foreach (var r in rows) r.TestResult = "… 확인 중";
+            RefreshRelay();
+            await System.Threading.Tasks.Task.WhenAll(rows.Select(async r =>
+            {
+                var addr = r.Addr.Text.Trim(); var key = (r.Key.Text ?? "").Trim();
+                try { r.TestResult = "● 확인: " + await RelayHub.Test(addr, key, _core.Settings.Id); }
+                catch (Exception ex) { r.TestResult = "● 확인 실패: " + ex.Message; }
+                RefreshRelaySafe();
+            }));
+            _relayTestBtn.IsEnabled = true;
+        }
+
         async void Save()
         {
             var s = _core.Settings;
@@ -632,8 +757,13 @@ namespace BluePhone
             s.ManualHosts = (_hosts.Text ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
                                  .Select(x => x.Trim()).Where(x => x.Length > 0).Distinct().ToList();
 
+            var relays = ReadRelays(out var relayError);
+            if (relayError != null) { await Dialog.Alert(this, "중계 서버 주소를 확인해 주세요", relayError); return; }
+            s.RelayServers = relays;
+
             if (!Store.CustomDir) Native.SetAutoStart(s.AutoStart);
             _core.ProfileChanged();
+            _core.ApplyRelays();
             Close();
             _core.Telegram?.Apply();
 

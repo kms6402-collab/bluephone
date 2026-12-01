@@ -105,10 +105,11 @@ namespace BluePhone
             }
             Net.HelloFactory = MakeHello;
             Net.ExtraTargets = () => Settings.ManualHosts
-                .Concat(Peers.Where(x => x.IsOnline && !string.IsNullOrEmpty(x.Ip)).Select(x => $"{x.Ip}:{x.Port}"))
+                .Concat(Peers.Where(x => x.IsOnline && !string.IsNullOrEmpty(x.Ip) && !x.ViaRelay).Select(x => $"{x.Ip}:{x.Port}"))
                 .ToList();
             Net.AvatarProvider = AvatarStore.MineBytes;
             HookNet();
+            ApplyRelays();
 
             foreach (var m in History.Where(x => x.Outgoing))
                 foreach (var f in m.Files)
@@ -165,6 +166,8 @@ namespace BluePhone
             Net.MessageReceived += (p, ip) => Post(() => OnMessage(p, ip));
             Net.ReadReceived += (msg, from) => Post(() => OnRead(msg, from));
             Net.TypingReceived += p => Post(() => OnTyping(p));
+            Net.Relay.PeerGone += id => Post(() => OnRelayGone(id));
+            Net.Relay.Changed += () => Post(OnRelayChanged);
         }
 
         /// <summary>화면 캡처 전역 단축키 ⌃⌥S (설정에서 끌 수 있음)</summary>
@@ -228,8 +231,8 @@ namespace BluePhone
             }
 
             var now = DateTimeOffset.Now.ToUnixTimeMilliseconds();
-            foreach (var p in Peers)
-                if (p.IsOnline && now - p.LastSeenTs > 80_000) p.Status_ = Status.Offline;
+            foreach (var p in Peers.ToList())
+                if (p.IsOnline && now - p.LastSeenTs > 80_000) Expire(p);
         }
 
         Packet MakeHello() => new Packet
@@ -368,7 +371,7 @@ namespace BluePhone
                     {
                         var (r, ep) = await Net.Probe(host, Settings.Port, 3000).ConfigureAwait(false);
                         if (r != null && NetService.Str(r, "id") != Settings.Id)
-                            Post(() => OnHello(r, ep.Address));
+                            Post(() => OnHello(r, ep.Address.ToString()));
                     }
                     catch { }
                 });
@@ -394,7 +397,7 @@ namespace BluePhone
             {
                 var id = NetService.Str(r, "id");
                 if (id == Settings.Id) throw new InvalidOperationException("내 PC의 주소입니다.");
-                OnHello(r, ep.Address);
+                OnHello(r, ep.Address.ToString());
                 p = Peers.FirstOrDefault(x => x.Id == id);
             }
             else
@@ -428,17 +431,18 @@ namespace BluePhone
             return p;
         }
 
-        void OnHello(Packet h, IPAddress ip)
+        void OnHello(Packet h, string ip)
         {
             var id = NetService.Str(h, "id");
             if (string.IsNullOrEmpty(id) || id == Settings.Id) return;
             var p = FindOrAdd(id);
+            if (KeepDirect(p, ip)) return;   // 같은 사내망에서 직접 연결 중이면 중계 정보는 무시
             bool wasOffline = !p.IsOnline;
             p.Name = NetService.Str(h, "name");
             p.Dept = NetService.Str(h, "dept");
             p.Note = NetService.Str(h, "note");
             p.Host = NetService.Str(h, "host");
-            p.Ip = ip.ToString();
+            p.Ip = ip;
             p.Port = NetService.Int(h, "port", Settings.Port);
             if (NetService.Int(h, "enc", 0) >= 1) Net.MarkSecureCapable(p.Ip, p.Port);
             p.LastSeenTs = DateTimeOffset.Now.ToUnixTimeMilliseconds();
@@ -667,7 +671,7 @@ namespace BluePhone
             Store.SaveSettings(Settings);
         }
 
-        void OnMessage(Packet p, IPAddress ip)
+        void OnMessage(Packet p, string ip)
         {
             var from = NetService.Str(p, "from");
             if (string.IsNullOrEmpty(from)) return;
@@ -678,7 +682,7 @@ namespace BluePhone
             var peer = FindOrAdd(from);
             peer.Name = NetService.Str(p, "name");
             peer.Dept = NetService.Str(p, "dept");
-            peer.Ip = ip.ToString();
+            peer.Ip = ip;
             peer.Port = NetService.Int(p, "port", Settings.Port);
             if (!peer.IsOnline) { peer.Status_ = Status.Online; peer.LastSeenTs = DateTimeOffset.Now.ToUnixTimeMilliseconds(); }
             peer.Secure = NetService.Bool(p, "_secure");
@@ -789,7 +793,8 @@ namespace BluePhone
             var prog = new Progress<double>(v => f.Progress = v);
             try
             {
-                await Net.Download(m.PeerIp, m.PeerPort, f.Token, dest, prog, CancellationToken.None);
+                var (srcIp, srcPort) = SourceOf(m);
+                await Net.Download(srcIp, srcPort, f.Token, dest, prog, CancellationToken.None);
                 f.LocalPath = dest;
                 f.State = "완료";
                 Store.AppendHistory(m);

@@ -26,6 +26,8 @@ namespace BluePhone
         byte _sendDir, _recvDir;
 
         public bool Secure { get; private set; }
+        /// <summary>이 암호 연결만의 값 (양쪽이 같은 값을 가짐). 중간에서 가로챈 연결이면 양쪽 값이 달라짐 → 중계 서버 인증에 섞어 씀</summary>
+        public byte[] SessionId { get; private set; }
 
         Channel(Stream s) { _s = s; }
 
@@ -60,7 +62,7 @@ namespace BluePhone
             return (ch, await ch.RecvJson());
         }
 
-#if MAC
+#if MAC || RELAY
         // 이식형 ECDH: 공개키는 Windows CNG 의 EccPublicBlob 과 같은 모양("ECK1" + 32 + X + Y)으로 주고받고,
         // 공유 키는 CNG 의 Hash(SHA-256) 방식과 같은 SHA256(Z) 로 만든다 → Windows 판과 그대로 암호 연결됨
         const int EccMagicP256 = 0x314B4345;   // BCRYPT_ECDH_PUBLIC_P256_MAGIC
@@ -114,6 +116,7 @@ namespace BluePhone
             var sv = client ? theirPub : myPub;
             _encKey = Kdf(shared, "bluephone-enc", c, sv);
             _macKey = Kdf(shared, "bluephone-mac", c, sv);
+            SessionId = Kdf(shared, "bluephone-session", c, sv);
             _sendDir = client ? (byte)1 : (byte)2;
             _recvDir = client ? (byte)2 : (byte)1;
             Secure = true;

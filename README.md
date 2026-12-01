@@ -21,6 +21,7 @@
 - **Windows · macOS** — 맥용 설치 파일(`BluePhone-mac.pkg`)도 제공합니다. Windows 판과 맥 판이 서로 쪽지 · 대화 · 파일을 그대로 주고받습니다.
 - **1:1 · 그룹 대화** — 카카오톡처럼 여러 명이 한 방에서 대화하고, 안 읽은 사람 수와 "입력 중…" 표시가 바로바로 보이고, `@이름`으로 동료를 부를 수 있습니다.
 - **서버 없음** — 같은 네트워크의 PC를 자동으로 찾습니다. 라우터 너머 다른 대역은 IP를 직접 등록하면 됩니다.
+- **외부 동료도 (선택)** — 재택 · 지사처럼 사내망 밖의 동료와는 직접 설치한 **중계 서버**(최대 3개 이중화)를 거쳐 통신합니다. 중계 서버는 기록을 남기지 않고, 내용은 종단 간 암호라 볼 수 없습니다.
 - **파일 이름을 마음대로** — `파란전화기.exe`, `사내쪽지.exe` 무엇으로 바꿔도 실행되고, 작업 관리자에도 바꾼 이름으로 표시됩니다.
 - **자동 업데이트** — 이 저장소에 새 버전이 올라오면 프로그램이 받아 두고 변경 사항과 함께 알려 줍니다.
 - **암호화 통신** — 연결마다 새 키(ECDH P-256)를 만들어 AES-256으로 암호화하고 HMAC-SHA256으로 변조를 검사합니다.
@@ -127,11 +128,21 @@ irm https://raw.githubusercontent.com/kms6402-collab/bluephone/main/install.ps1 
 - 자동 검색(UDP 브로드캐스트)은 같은 포트를 쓰는 PC끼리만 됩니다.
 - **포트가 다르거나 UDP 가 막힌 PC**는 ⋯ 메뉴 › **IP 주소로 동료 추가**에서 `192.168.0.10:9082`처럼 주소와 포트를 넣어 추가합니다. TCP 로 접속 알림을 주고받으므로 한쪽만 추가해도 양쪽 목록에 나타나고, 이후에도 TCP 로 접속 상태를 유지합니다. 단, 양쪽 PC 모두 자기 포트의 TCP 수신이 방화벽에서 허용되어 있어야 합니다.
 - 내 주소는 ⋯ 메뉴 › 내 주소 복사, 또는 설정 › 네트워크에서 볼 수 있습니다.
-- 메시지는 같은 네트워크 안에서만 오가며 외부 서버를 거치지 않습니다. 인터넷 연결은 업데이트 확인(GitHub)과, 직접 켠 경우의 텔레그램 연동에만 씁니다.
+- 메시지는 같은 네트워크 안에서만 오가며 외부 서버를 거치지 않습니다 (직접 설치한 중계 서버를 등록한 경우 외부 동료와는 그 서버를 거칩니다). 인터넷 연결은 업데이트 확인(GitHub)과, 직접 켠 경우의 텔레그램 연동에만 씁니다.
 - **암호화**: TCP 연결마다 ECDH(P-256)로 새 세션 키를 만들고, 쪽지·파일·사진을 AES-256-CBC로 암호화한 뒤 HMAC-SHA256(방향·순번 포함)으로 변조와 재전송을 막습니다. 같은 네트워크에서 패킷을 엿보는 것(도청)을 막아 줍니다.
   - 상대를 미리 등록한 키로 확인하지는 않으므로, 네트워크 중간에서 적극적으로 끼어드는 공격(MITM)까지 막지는 못합니다.
   - 2.1 이하 버전과는 자동으로 예전(평문) 방식으로 통신합니다. 모두 2.2 이상이면 전부 암호화됩니다.
 - 동료 검색용 UDP 알림(이름·부서·상태)은 암호화하지 않습니다.
+
+### 중계 서버 (외부 연결)
+
+사내망 밖의 동료와 통신하려면 인터넷에서 접속할 수 있는 곳(사내 DMZ, 클라우드 VM 등)에 **파란전화기 중계 서버**(`BluePhoneRelay`)를 설치하고, 파란전화기 **설정 › 중계 서버 (외부 연결)** 에 주소와 접속 키를 넣습니다. 설치 · 설정 방법은 [relay/README.md](relay/README.md)를 참고하세요.
+
+- **이중화**: 중계 서버를 2~3개 등록하면 모두 동시에 연결해 두고, 상대가 접속한 서버 중 응답이 빠른 곳으로 보냅니다. 한 곳이 멈춰도 나머지로 계속 통신합니다.
+- **상태 표시 · 헬스 체크**: 설정 화면에 서버마다 실시간 상태(연결됨 · 응답 시간 · 접속 인원 / 다시 연결 중 / 연결 안 됨과 이유)가 보이고, **연결 확인**으로 저장 전에 시험 접속할 수 있습니다. 서버는 `http://주소:포트/health` 로 상태를 알려 줍니다.
+- **문제가 생기면 차단**: 중계 서버가 모두 끊기면 외부 동료는 바로 오프라인이 되고, 다른 길로는 보내지 않습니다. 보낸 메시지는 보관했다가 복구되면 전달하고, 알림으로 알려 줍니다.
+- **종단 간 암호**: 중계 서버는 받은 것을 넘겨 주기만 하고, 쪽지 · 파일은 두 파란전화기가 직접 맺은 암호 채널 안에 있어 서버에서도 볼 수 없습니다. 접속 키는 네트워크로 보내지 않고 서로 확인만 합니다(가짜 서버 차단).
+- 같은 사내망에서 직접 연결되는 동료는 중계 서버를 거치지 않습니다. 외부 동료는 목록에 "· 중계"로 표시됩니다.
 
 ## 텔레그램 연동
 
@@ -174,10 +185,11 @@ irm https://raw.githubusercontent.com/kms6402-collab/bluephone/main/install.ps1 
 ```powershell
 git clone https://github.com/kms6402-collab/bluephone.git
 cd bluephone
-powershell -ExecutionPolicy Bypass -File tools\build.ps1   # → 파란전화기.exe
+powershell -ExecutionPolicy Bypass -File tools\build.ps1   # → dist\파란전화기 v2.8.0.exe (버전은 src\BluePhone.csproj)
+powershell -ExecutionPolicy Bypass -File tools\build-relay.ps1   # → dist\relay\BluePhoneRelay v1.0.0.exe · linux-x64.tar.gz
 ```
 
-아이콘을 바꾸려면 `tools\make-icon.ps1`을 고친 뒤 실행하세요(`src\app.ico` 생성).
+아이콘을 바꾸려면 `tools\make-icon.ps1`을 고친 뒤 실행하세요(`src\app.ico` 생성). 중계 서버 아이콘은 `tools\make-relay-icon.ps1`(`relay\assets\icon.ico`).
 
 **macOS 판** ([Avalonia](https://avaloniaui.net/) 11 · .NET 8): 통신 · 암호 · 저장 · 텔레그램 코드는 `src/`의 파일을 그대로 함께 쓰고 화면만 `mac/`에 따로 있습니다.
 
@@ -197,7 +209,7 @@ Apple 인증서가 있으면 Secrets에 `MAC_CERT_P12_BASE64` · `MAC_CERT_PASSW
    git tag v2.3.0
    git push origin main --tags
    ```
-4. GitHub Actions가 자동으로 빌드하고, CHANGELOG의 해당 항목을 노트로 붙여 릴리스를 만듭니다. 이어서 macOS 러너가 `BluePhone-mac.pkg`를 만들어 같은 릴리스에 올립니다. 사용 중인 모든 파란전화기가 이 릴리스를 보고 업데이트합니다.
+4. GitHub Actions가 자동으로 빌드하고, CHANGELOG의 해당 항목을 노트로 붙여 릴리스를 만듭니다. 이어서 macOS 러너가 `BluePhone-mac.pkg`를, Windows 러너가 중계 서버 묶음(`BluePhoneRelay-v…-win-x64.zip` · `-linux-x64.tar.gz`, 버전은 `relay/BluePhoneRelay.csproj`)을 만들어 같은 릴리스에 올립니다. 사용 중인 모든 파란전화기가 이 릴리스를 보고 업데이트합니다.
 
 ## 구조
 
@@ -206,6 +218,8 @@ src/
   App.xaml.cs        앱 수명주기, 상태 · 쪽지 · 트레이 · 업데이트 흐름 (Core)
   Net.cs             UDP 검색 + TCP 요청 (쪽지, 읽음, 파일, 사진)
   Channel.cs         암호화 채널 (ECDH P-256 → AES-256-CBC + HMAC-SHA256, 구버전 평문 호환)
+  Relay.cs           중계 서버 연결 (이중화 · 상태 확인 · 중계를 거치는 가상 연결)
+  RelayProto.cs      파란전화기 ↔ 중계 서버 약속 (중계 서버와 함께 씀)
   ChatWindow.xaml    1:1 말풍선 대화 창
   CaptureWindow.cs   화면 영역 캡처 오버레이 · 전역 단축키
   Schedule.cs        예약 시간 선택
@@ -216,6 +230,7 @@ src/
   Theme.xaml         색상 · 버튼 · 입력칸 · 메뉴 스타일
 mac/                 macOS 판 화면 (Avalonia) — src 의 통신 · 저장 코드를 함께 씀
   packaging/         Info.plist · 설치 파일 구성(distribution.xml) · build-pkg.sh
+relay/               중계 서버 (BluePhoneRelay, .NET 8 · Windows / Linux) — 설치 스크립트는 relay/packaging
 install.ps1          한 줄 설치 스크립트 (보안 경고 없이 설치)
 tools/               빌드 · 아이콘 생성 스크립트
 .github/workflows/   빌드 확인(build.yml), 릴리스 발행(release.yml)

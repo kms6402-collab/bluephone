@@ -92,7 +92,7 @@ namespace BluePhone
         public string Alias { get => _alias; set { if (Set(ref _alias, string.IsNullOrWhiteSpace(value) ? null : value.Trim())) NamesChanged(); } }
         public string Dept { get => _dept; set { if (Set(ref _dept, value)) { Raise(nameof(Group)); Raise(nameof(Tooltip)); } } }
         public string Status_ { get => _status; set { if (Set(ref _status, value)) { Raise(nameof(StatusText)); Raise(nameof(StatusBrush)); Raise(nameof(IsOnline)); Raise(nameof(SortKey)); Raise(nameof(Opacity)); Raise(nameof(SubText)); } } }
-        public string Ip { get => _ip; set { if (Set(ref _ip, value)) { Raise(nameof(Address)); Raise(nameof(Tooltip)); } } }
+        public string Ip { get => _ip; set { if (Set(ref _ip, value)) { Raise(nameof(Address)); Raise(nameof(Tooltip)); Raise(nameof(ViaRelay)); Raise(nameof(SubText)); } } }
         public int Port { get => _port; set { if (Set(ref _port, value)) Raise(nameof(Address)); } }
         public string Host { get => _host; set { if (Set(ref _host, value)) NamesChanged(); } }
         public string Note { get => _note; set { if (Set(ref _note, value)) Raise(nameof(SubText)); } }
@@ -121,8 +121,10 @@ namespace BluePhone
         [ScriptIgnore] public bool IsOnline => Status_ != Status.Offline;
         [ScriptIgnore] public double Opacity => IsOnline ? 1.0 : 0.55;
         [ScriptIgnore] public string Group => Favorite ? "즐겨찾기" : string.IsNullOrWhiteSpace(Dept) ? "부서 미지정" : Dept.Trim();
-        [ScriptIgnore] public string Address => $"{Ip}:{Port}";
-        [ScriptIgnore] public string SubText => string.IsNullOrWhiteSpace(Note) ? StatusText : Note;
+        /// <summary>같은 사내망이 아니라 중계 서버를 거쳐 연결된 외부 동료</summary>
+        [ScriptIgnore] public bool ViaRelay => RelayHub.IsRelay(Ip);
+        [ScriptIgnore] public string Address => ViaRelay ? "중계 서버 경유 (외부)" : $"{Ip}:{Port}";
+        [ScriptIgnore] public string SubText => (string.IsNullOrWhiteSpace(Note) ? StatusText : Note) + (ViaRelay && IsOnline ? " · 중계" : "");
         [ScriptIgnore] public int SortKey => Status.Order(Status_);
         [ScriptIgnore] public string Tooltip => (RealNameHint != null ? $"{DisplayName} ({Name})" : DisplayName) + $"\n{Group} · {Host}\n{Address}";
 
@@ -336,6 +338,8 @@ namespace BluePhone
         public List<PeerGroup> Groups { get; set; } = new List<PeerGroup>();
         /// <summary>그룹 대화방</summary>
         public List<ChatRoom> Rooms { get; set; } = new List<ChatRoom>();
+        /// <summary>외부 동료와 통신할 중계 서버 (최대 3개, 모두 동시에 연결해 이중화)</summary>
+        public List<RelayServer> RelayServers { get; set; } = new List<RelayServer>();
         /// <summary>글자를 입력하는 동안 상대에게 "입력 중" 표시</summary>
         public bool ShareTyping { get; set; } = true;
         public List<Reminder> Reminders { get; set; } = new List<Reminder>();

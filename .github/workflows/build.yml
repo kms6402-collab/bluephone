@@ -42,3 +42,35 @@ jobs:
         with:
           name: BluePhone-mac-${{ github.sha }}
           path: dist/BluePhone-mac.pkg*
+
+  # 중계 서버: Linux 판을 만들어 실제로 설치(systemd)하고 상태 확인(/health)까지 해 본다
+  relay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Publish (linux-x64)
+        run: |
+          dotnet publish relay/BluePhoneRelay.csproj -c Release -r linux-x64 --self-contained true -nologo \
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o out/bluephone-relay
+          cp relay/packaging/install.sh relay/packaging/bluephone-relay.service relay/relay.example.json relay/README.md out/bluephone-relay/
+      - name: Install + health check
+        run: |
+          cd out/bluephone-relay
+          sudo bash install.sh 9655
+          sleep 2
+          curl -fsS http://127.0.0.1:9655/health | tee health.json
+          grep -q '"status":"ok"' health.json
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:9655/nope)" = 404
+          sudo /opt/bluephone-relay/BluePhoneRelay --config /opt/bluephone-relay/relay.json --health
+          # 다시 설치해도 접속 키는 그대로, 포트만 바뀜
+          K1=$(sudo grep -o '"key"[^,]*' /opt/bluephone-relay/relay.json)
+          sudo bash install.sh 9656 >/dev/null
+          sleep 2
+          K2=$(sudo grep -o '"key"[^,]*' /opt/bluephone-relay/relay.json)
+          test "$K1" = "$K2"
+          curl -fsS http://127.0.0.1:9656/health
+          # 서비스 출력은 저장하지 않음 (StandardOutput=null)
+          systemctl show bluephone-relay -p StandardOutput | grep -q null

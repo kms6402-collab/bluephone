@@ -1,0 +1,29 @@
+[Unit]
+Description=BluePhone relay server (파란전화기 중계 서버)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=bluephone-relay
+Group=bluephone-relay
+WorkingDirectory=/opt/bluephone-relay
+ExecStart=/opt/bluephone-relay/BluePhoneRelay --config /opt/bluephone-relay/relay.json
+Restart=always
+RestartSec=3
+# 기록을 남기지 않음 (journald 에도 저장하지 않음)
+StandardOutput=null
+StandardError=null
+# 단일 파일 실행용 임시 폴더
+Environment=DOTNET_BUNDLE_EXTRACT_BASE_DIR=/tmp/bluephone-relay
+# 보안 강화
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/bluephone-relay
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

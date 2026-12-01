@@ -324,6 +324,19 @@
                 <TextBlock Text="다른 대역 · 포트가 다른 PC · UDP 가 막힌 PC처럼 자동으로 찾지 못하는 PC를 등록합니다. 메인 창 ⋯ 메뉴 › IP 주소로 동료 추가로도 넣을 수 있습니다" Style="{StaticResource Help}" Margin="0,6,0,0"/>
                 <TextBlock x:Name="MyIps" Style="{StaticResource Help}" Margin="0,10,0,0"/>
 
+                <!-- relay -->
+                <TextBlock Text="중계 서버 (외부 연결)" Style="{StaticResource Section}"/>
+                <TextBlock Style="{StaticResource Help}"
+                           Text="재택 · 지사처럼 사내망 밖에 있는 동료와 쪽지 · 대화 · 파일을 주고받을 때 씁니다. 2~3개를 등록하면 모두 동시에 연결해 한 곳이 멈춰도 계속 통신합니다(이중화). 중계 서버가 모두 끊기면 외부 동료와는 통신하지 않고, 보낸 메시지는 보관했다가 복구되면 전달합니다."/>
+                <StackPanel x:Name="RelayPanel" Margin="0,10,0,0"/>
+                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                    <Button x:Name="RelayTestBtn" Style="{StaticResource Outline}" Content="연결 확인" Height="28" Click="RelayTest_Click"/>
+                    <TextBlock Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap"
+                               Text="저장하기 전에도 실제로 접속해 확인합니다"/>
+                </StackPanel>
+                <TextBlock Style="{StaticResource Help}" Margin="0,8,0,0"
+                           Text="중계 서버는 내용을 저장하지 않고 넘겨 주기만 합니다. 쪽지 · 파일은 상대 파란전화기와 직접 맺은 암호로 감싸져 있어 중계 서버에서도 볼 수 없습니다."/>
+
                 <!-- about -->
                 <TextBlock Text="정보" Style="{StaticResource Section}"/>
                 <Border Background="{DynamicResource Canvas}" CornerRadius="8" Padding="14,12">

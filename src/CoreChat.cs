@@ -150,7 +150,7 @@ namespace BluePhone
         }
 
         /// <summary>받은 그룹 메시지의 방 정보(구성원 · 이름)를 반영. 받지 않을 메시지면 false</summary>
-        bool ApplyRoom(Packet p, Peer from, IPAddress ip, ChatMessage m)
+        bool ApplyRoom(Packet p, Peer from, string ip, ChatMessage m)
         {
             var id = NetService.Str(p, "room");
             if (string.IsNullOrEmpty(id)) return true;
@@ -189,7 +189,7 @@ namespace BluePhone
                 r.Members = mems;
                 foreach (var x in r.Members)
                 {
-                    if (x.Id == from.Id) { x.Ip = ip.ToString(); x.Name = from.Name ?? x.Name; }
+                    if (x.Id == from.Id) { x.Ip = ip; x.Name = from.Name ?? x.Name; }
                     else if (string.IsNullOrEmpty(x.Ip)) x.Ip = old.FirstOrDefault(o => o.Id == x.Id)?.Ip ?? Peers.FirstOrDefault(pp => pp.Id == x.Id)?.Ip;
                 }
                 if (r.Members.All(x => x.Id != Settings.Id)) r.Members.Add(MeMember);
