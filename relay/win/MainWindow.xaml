@@ -138,6 +138,7 @@
                   VerticalContentAlignment="Center" Click="AutoStart_Click"/>
         <CheckBox x:Name="AutoUpdateBox" Content="새 버전이 나오면 자동으로 업데이트" Margin="0,8,0,0"
                   VerticalContentAlignment="Center" Click="AutoUpdate_Click"/>
+        <TextBlock x:Name="UpdInfo" Style="{StaticResource Note}" Margin="20,4,0,0"/>
 
         <Border Height="1" Background="#E6E9ED" Margin="0,16,0,12"/>
 

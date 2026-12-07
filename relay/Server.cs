@@ -490,6 +490,8 @@ namespace BluePhone
                     ["clients"] = _clients.Count,
                     ["uptimeSec"] = (long)(DateTime.UtcNow - Started).TotalSeconds,
                     ["logging"] = false,
+                    // 자동 업데이트: off(꺼짐) · pending(아직 확인 전) · ok · unreachable(업데이트 서버에 연결 못 함 — 직접 업데이트 필요)
+                    ["update"] = !_cfg.AutoUpdate ? "off" : RelayUpdater.FailSince != null ? "unreachable" : RelayUpdater.LastOk != null ? "ok" : "pending",
                 });
             }
             else { status = "404 Not Found"; body = "{\"status\":\"not found\"}"; }

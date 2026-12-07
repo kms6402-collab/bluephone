@@ -337,6 +337,8 @@ namespace BluePhone
 
         public void ShowTrayMenu(ContextMenu menu) => TrayMenu.OpenAtCursor(menu);
 
+        public void OpenMoreMenu() => More_Click(null, null);
+
         void More_Click(object sender, RoutedEventArgs e)
         {
             var m = new ContextMenu { PlacementTarget = MoreBtn, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
@@ -357,6 +359,20 @@ namespace BluePhone
                     Icon = new TextBlock { Text = "\uE896", FontFamily = (System.Windows.Media.FontFamily)FindResource("Glyph"), Foreground = (System.Windows.Media.Brush)FindResource("Accent") },
                 };
                 mi.Click += (o, ev) => _core.OpenUpdate();
+                m.Items.Add(mi);
+                m.Items.Add(new Separator());
+            }
+            else if (_core.UpdateBlocked)
+            {
+                // 외부 통신이 막혀 자동 업데이트가 안 됨 → 수동 설치 안내
+                var mi = new MenuItem
+                {
+                    Header = "자동 업데이트가 되지 않습니다 — 직접 설치 안내…",
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = (System.Windows.Media.Brush)FindResource("Accent"),
+                    Icon = new TextBlock { Text = "", FontFamily = (System.Windows.Media.FontFamily)FindResource("Glyph"), Foreground = (System.Windows.Media.Brush)FindResource("Accent") },
+                };
+                mi.Click += (o, ev) => _core.ShowManualUpdate();
                 m.Items.Add(mi);
                 m.Items.Add(new Separator());
             }
@@ -556,7 +572,8 @@ namespace BluePhone
         {
             bool on = r != null && Updater.IsNewer(r);
             bool wasOn = UpdateBadge.Visibility == Visibility.Visible;
-            UpdateBadge.Visibility = MoreDot.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            UpdateBadge.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            MoreDot.Visibility = on || _core.UpdateBlocked ? Visibility.Visible : Visibility.Collapsed;
             VersionLabel.Visibility = on ? Visibility.Collapsed : Visibility.Visible;   // 좁은 제목줄: 새 버전 알림이 있으면 현재 버전은 툴팁으로
             if (!on) return;
             if (!wasOn)

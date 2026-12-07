@@ -335,6 +335,15 @@ namespace BluePhone
         public bool AutoUpdate { get; set; } = true;
         public string SkippedVersion { get; set; } = "";
         public string LastRunVersion { get; set; } = "";
+        /// <summary>마지막으로 업데이트 확인에 성공한 때 (ISO 8601, 없으면 "")</summary>
+        public string UpdateOkAt { get; set; } = "";
+        /// <summary>업데이트 서버에 연결하지 못하기 시작한 때 (성공하면 "")</summary>
+        public string UpdateFailSince { get; set; } = "";
+        public string UpdateError { get; set; } = "";
+        /// <summary>"자동 업데이트가 되지 않습니다" 안내를 이미 보여 줬는지 (성공하면 다시 false)</summary>
+        public bool UpdateOfflineNoticed { get; set; } = false;
+        /// <summary>"중계 서버에 연결할 수 없습니다" 안내를 마지막으로 보여 준 날 (하루에 한 번만)</summary>
+        public string RelayNoticeDate { get; set; } = "";
         public List<PeerGroup> Groups { get; set; } = new List<PeerGroup>();
         /// <summary>그룹 대화방</summary>
         public List<ChatRoom> Rooms { get; set; } = new List<ChatRoom>();

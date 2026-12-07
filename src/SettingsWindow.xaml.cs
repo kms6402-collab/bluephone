@@ -61,6 +61,7 @@ namespace BluePhone
             AutoStartHelp.Text = $"현재 실행 파일({Path.GetFileName(Native.ExePath)})을 등록합니다. 파일 이름이나 위치를 바꾼 뒤에는 한 번 실행하면 자동으로 갱신됩니다.";
             var ver = typeof(SettingsWindow).Assembly.GetName().Version;
             VersionText.Text = "버전 " + AppInfo.VersionText;
+            RefreshUpdateInfo();
             AppNameText.Text = AppInfo.Name;
             ExeText.Text = $"프로세스 이름  {Process.GetCurrentProcess().ProcessName}\n실행 파일  {Native.ExePath}";
             BuildRelayRows(s);
@@ -351,6 +352,34 @@ namespace BluePhone
             var msg = await _core.CheckForUpdates(manual: true);
             UpdateStatus.Text = msg ?? "";
             CheckBtn.IsEnabled = true;
+            RefreshUpdateInfo();
+        }
+
+        /// <summary>업데이트 확인 결과 한 줄 (외부 통신이 막혀 있으면 그 사실과 기간)</summary>
+        void RefreshUpdateInfo()
+        {
+            var line = _core.UpdateStatusLine;
+            UpdateInfoText.Text = line + (_core.UpdateBlocked ? "\n자동 업데이트가 되지 않으면 '파일로 업데이트'로 새 버전을 설치할 수 있습니다." : "");
+            UpdateInfoText.Visibility = string.IsNullOrEmpty(UpdateInfoText.Text) ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        void ManualUpdate_Click(object sender, RoutedEventArgs e) => _core.ShowManualUpdate();
+
+        void UpdateFromFile_Click(object sender, RoutedEventArgs e)
+        {
+            var d = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "새 버전 파란전화기 파일 선택 (BluePhone.exe)",
+                Filter = "파란전화기 실행 파일 (*.exe)|*.exe",
+                CheckFileExists = true,
+            };
+            if (d.ShowDialog(this) != true) return;
+            ReleaseInfo r;
+            try { r = Updater.StageFile(d.FileName); }
+            catch (Exception ex) { Dialog.Alert(this, "이 파일로 업데이트할 수 없습니다", ex.Message); return; }
+            if (!Dialog.Confirm(this, $"버전 {r.VersionText} 로 업데이트", $"지금 쓰는 {AppInfo.VersionText} 을(를) {r.VersionText} 로 바꾸고 다시 시작합니다.\n설정 · 대화 기록 · 파일 이름은 그대로 유지됩니다.", "업데이트"))
+                return;
+            _core.ApplyUpdateAndRestart();
         }
 
         void Changelog_Click(object sender, RoutedEventArgs e)
@@ -388,6 +417,7 @@ namespace BluePhone
         // ───────────── 중계 서버 ─────────────
 
         /// <summary>중계 서버 항목이 보이도록 스크롤 (트레이 메뉴 · 알림에서 바로 열 때)</summary>
+        public void ScrollToAbout() => Dispatcher.BeginInvoke(new Action(() => UpdateInfoText.BringIntoView(new Rect(0, -260, 10, 420))), System.Windows.Threading.DispatcherPriority.Loaded);
         public void ScrollToRelay() => Dispatcher.BeginInvoke(new Action(() => RelayPanel.BringIntoView(new Rect(0, -60, 10, 420))), System.Windows.Threading.DispatcherPriority.Loaded);
 
         sealed class RelayRow

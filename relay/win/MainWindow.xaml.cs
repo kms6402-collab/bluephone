@@ -35,6 +35,7 @@ namespace BluePhone
             AllowChatBox.IsChecked = cfg.AllowChat;
             AllowFileBox.IsChecked = cfg.AllowFile;
             VerText.Text = "v" + RelayApp.Version;
+            RefreshUpdate();
             SetupTray();
             _timer.Tick += (s, e) => Refresh();
             _timer.Start();
@@ -228,6 +229,7 @@ namespace BluePhone
         {
             _cfg.AutoUpdate = AutoUpdateBox.IsChecked == true;
             Save();
+            RefreshUpdate();
             if (_cfg.AutoUpdate) _ = CheckUpdate();
         }
 
@@ -262,7 +264,49 @@ namespace BluePhone
                 Quit();
             }
             catch { }
-            finally { _updating = false; }
+            finally { _updating = false; RefreshUpdate(); }
+        }
+
+        /// <summary>
+        /// 업데이트 확인 결과 한 줄. 외부 통신이 막혀 확인이 안 되면 그 사실과 직접 받는 곳을 알려 줌
+        /// (중계는 인터넷 연결과 상관없이 그대로 동작)
+        /// </summary>
+        void RefreshUpdate()
+        {
+            UpdInfo.Inlines.Clear();
+            bool fail = false;
+            string t;
+            if (_updating) t = "업데이트 확인 중… ";
+            else if (!_cfg.AutoUpdate) t = "자동 업데이트가 꺼져 있습니다. ";
+            else if (RelayUpdater.FailSince is DateTime f)
+            {
+                t = $"업데이트 서버(github.com)에 연결할 수 없습니다 ({f:M월 d일 HH:mm}부터). 새 버전은 인터넷이 되는 PC에서 받아 이 실행 파일과 바꿔 주세요. ";
+                fail = true;
+            }
+            else if (RelayUpdater.LastOk is DateTime o) t = $"최신 버전입니다 (확인 {o:M월 d일 HH:mm}). ";
+            else t = "";
+            UpdInfo.Inlines.Add(new System.Windows.Documents.Run(t));
+            if (!_updating)
+            {
+                var check = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run("지금 확인"));
+                check.Click += async (s, e) => await ManualCheck();
+                UpdInfo.Inlines.Add(check);
+            }
+            if (fail)
+            {
+                UpdInfo.Inlines.Add(new System.Windows.Documents.Run(" · "));
+                var rel = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run("받는 곳 열기"));
+                rel.Click += (s, e) => { try { System.Diagnostics.Process.Start(RelayUpdater.ReleasesUrl); } catch { } };
+                UpdInfo.Inlines.Add(rel);
+            }
+        }
+
+        async System.Threading.Tasks.Task ManualCheck()
+        {
+            if (_updating) return;
+            UpdInfo.Inlines.Clear();
+            UpdInfo.Inlines.Add(new System.Windows.Documents.Run("업데이트 확인 중…"));
+            await CheckUpdate();
         }
 
         // ───────────── 자동 시작 · 링크 ─────────────

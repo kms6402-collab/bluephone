@@ -358,6 +358,12 @@
                             <Button Style="{StaticResource Outline}" Content="변경 이력" Height="28" Margin="8,0,0,0" Click="Changelog_Click"/>
                             <TextBlock x:Name="UpdateStatus" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
+                        <TextBlock x:Name="UpdateInfoText" Style="{StaticResource Help}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <Button Style="{StaticResource Outline}" Content="파일로 업데이트…" Height="28" Click="UpdateFromFile_Click"
+                                    ToolTip="인터넷이 막힌 곳: 다른 PC에서 받아 온 BluePhone.exe 를 골라 새 버전으로 바꿉니다"/>
+                            <Button Style="{StaticResource Outline}" Content="직접 설치 안내" Height="28" Margin="8,0,0,0" Click="ManualUpdate_Click"/>
+                        </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                             <Button Style="{StaticResource Outline}" Content="데이터 폴더" Height="28" Click="DataDir_Click"/>
                             <Button Style="{StaticResource Outline}" Content="쪽지함 비우기" Height="28" Margin="8,0,0,0" Click="ClearHistory_Click"/>

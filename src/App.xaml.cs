@@ -199,6 +199,7 @@ namespace BluePhone
             ApplyHotkey();
             ChatLook.ApplyGlobal(Settings);
             _main = new MainWindow(this);
+            _main.ShowUpdateBadge(null, false);   // 지난번부터 자동 업데이트가 막혀 있으면 ⋯ 메뉴에 표시
             if (!startHidden) _main.Show();
             WarmUpChat();
 
@@ -355,7 +356,16 @@ namespace BluePhone
             try
             {
                 if (Updater.Ready != null) { ShowUpdate(Updater.Ready, true); return "업데이트가 준비되어 있습니다"; }
-                var r = await Updater.CheckAsync();
+                ReleaseInfo r;
+                try { r = await Updater.CheckAsync(); }
+                catch (Exception ex)
+                {
+                    // 외부 통신이 막혀 있어도 프로그램은 그대로 — 기록만 하고, 오래 이어지면 수동 설치 안내
+                    UpdateCheckDone(false, ex.Message);
+                    if (manual) ShowManualUpdate();
+                    return manual ? "업데이트를 확인하지 못했습니다: " + ex.Message : null;
+                }
+                UpdateCheckDone(true, null);
                 if (!Updater.IsNewer(r)) return $"최신 버전입니다 ({AppInfo.VersionText})";
                 // 건너뛴 버전·자동 업데이트 꺼짐이어도 상단 메뉴에는 새 버전 알림을 표시
                 SetAvailable(r);

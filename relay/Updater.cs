@@ -37,12 +37,39 @@ namespace BluePhone
             return h;
         }
 
-        /// <summary>새 버전이 있으면 그 정보, 없으면 null</summary>
+        /// <summary>시험용: BLUEPHONE_UPDATE_HOST 로 업데이트 서버를 바꿔 외부 통신이 막힌 상황을 재현</summary>
+        static string ApiHost => Environment.GetEnvironmentVariable("BLUEPHONE_UPDATE_HOST") ?? "api.github.com";
+
+        public static string ReleasesUrl => $"https://github.com/{Repo}/releases/latest";
+
+        /// <summary>마지막으로 확인에 성공한 때 · 연결하지 못하기 시작한 때 (외부 통신이 막힌 곳 안내용)</summary>
+        public static DateTime? LastOk { get; private set; }
+        public static DateTime? FailSince { get; private set; }
+        public static string LastError { get; private set; }
+
+        /// <summary>새 버전이 있으면 그 정보, 없으면 null. 결과(성공 · 실패)를 기록함</summary>
         public static async Task<Release> Check(string current)
+        {
+            try
+            {
+                var r = await CheckCore(current).ConfigureAwait(false);
+                LastOk = DateTime.Now; FailSince = null; LastError = null;
+                return r;
+            }
+            catch (Exception ex)
+            {
+                if (FailSince == null) FailSince = DateTime.Now;
+                LastError = ex is HttpRequestException || ex is TaskCanceledException || ex is WebException
+                    ? "업데이트 서버(github.com)에 연결할 수 없습니다" : ex.Message;
+                throw;
+            }
+        }
+
+        static async Task<Release> CheckCore(string current)
         {
             using (var h = NewClient(current))
             {
-                var json = await h.GetStringAsync($"https://api.github.com/repos/{Repo}/releases/latest").ConfigureAwait(false);
+                var json = await h.GetStringAsync($"https://{ApiHost}/repos/{Repo}/releases/latest").ConfigureAwait(false);
                 var rel = Store.Json.Deserialize<Packet>(json);
                 if (rel == null || !rel.TryGetValue("assets", out var a) || !(a is IEnumerable assets)) return null;
                 var rx = new Regex("^BluePhoneRelay-v(\\d+\\.\\d+\\.\\d+)" + Regex.Escape(Suffix) + "$", RegexOptions.IgnoreCase);

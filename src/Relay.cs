@@ -263,7 +263,7 @@ namespace BluePhone
             if (ex is SocketException se)
                 return se.SocketErrorCode == SocketError.HostNotFound ? "주소를 찾을 수 없습니다."
                      : se.SocketErrorCode == SocketError.ConnectionRefused ? "서버가 연결을 거부했습니다 (중계 서버가 꺼져 있거나 포트가 다름)."
-                     : "연결할 수 없습니다 (" + se.SocketErrorCode + ").";
+                     : "연결할 수 없습니다 (" + se.SocketErrorCode + ") — 회사 방화벽이 외부 연결을 막고 있을 수 있습니다.";
             if (ex is TimeoutException) return ex.Message;
             if (ex is ArgumentException) return ex.Message;
             return ex.Message;
@@ -472,7 +472,7 @@ namespace BluePhone
             {
                 c.Tcp.NoDelay = true;
                 var connect = c.Tcp.ConnectAsync(host, port);
-                if (await Task.WhenAny(connect, Task.Delay(8000)).ConfigureAwait(false) != connect) throw new TimeoutException("응답이 없습니다 (주소 · 포트 · 방화벽을 확인해 주세요).");
+                if (await Task.WhenAny(connect, Task.Delay(8000)).ConfigureAwait(false) != connect) throw new TimeoutException("응답이 없습니다 — 주소 · 포트가 맞는지, 회사 방화벽이 외부 연결을 막고 있지 않은지 확인해 주세요.");
                 await connect.ConfigureAwait(false);
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 var ch = await Within(Channel.ConnectSecure(c.Tcp.GetStream()), 8000, "중계 서버가 응답하지 않습니다.").ConfigureAwait(false);

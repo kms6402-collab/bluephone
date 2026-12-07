@@ -272,6 +272,7 @@ namespace BluePhone
                     var sw = new SettingsWindow(core);
                     sw.Show();
                     if (arg == "relay") sw.ScrollToRelay();
+                    if (arg == "about") sw.ScrollToAbout();
                     break;
                 }
 #if MAC
@@ -293,6 +294,32 @@ namespace BluePhone
                     if (mw != null) { mw.Show(); mw.TabChats.IsChecked = true; }
                     break;
                 }
+#endif
+                case "updcheck":
+                {
+                    // 업데이트 확인 (arg=manual 이면 직접 확인). 외부 통신이 막혀도 멈추지 않는지 · 안내 상태 확인
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    var msg = await core.CheckForUpdates(manual: arg == "manual");
+                    Log($"updcheck {sw.ElapsedMilliseconds}ms -> {msg ?? "(조용히)"} | {core.UpdateStatusLine} | blocked={core.UpdateBlocked}");
+                    break;
+                }
+#if !MAC
+                case "moremenu":
+                    Application.Current.Windows.OfType<MainWindow>().FirstOrDefault()?.OpenMoreMenu();
+                    break;
+#endif
+                case "manualupdate":
+                    core.ShowManualUpdate();
+                    break;
+#if !MAC
+                case "stagefile":
+                    try { var sr = Updater.StageFile(arg); Log($"stagefile ok {sr.VersionText}"); }
+                    catch (Exception ex) { Log("stagefile 거절: " + ex.Message); }
+                    break;
+                case "applyupdate":
+                    Log("applyupdate");
+                    core.ApplyUpdateAndRestart();
+                    break;
 #endif
                 case "wait":
                     await Task.Delay(int.TryParse(arg, out var w2) ? w2 : 2000);

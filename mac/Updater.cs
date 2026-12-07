@@ -57,6 +57,9 @@ namespace BluePhone
     public static class Updater
     {
         public const string AssetName = "BluePhone-mac.pkg";
+        /// <summary>업데이트 서버 (시험용으로 BLUEPHONE_UPDATE_HOST 환경 변수로 바꿀 수 있음 — 외부 통신이 막힌 상황 재현)</summary>
+        static string Host => Environment.GetEnvironmentVariable("BLUEPHONE_UPDATE_HOST") ?? "github.com";
+        static string ApiHost => Environment.GetEnvironmentVariable("BLUEPHONE_UPDATE_HOST") ?? "api.github.com";
         public static ReleaseInfo Ready { get; private set; }
         public static string ReadyPath { get; private set; }
 
@@ -92,7 +95,7 @@ namespace BluePhone
 
         static async Task<ReleaseInfo> CheckViaRedirectAsync()
         {
-            using var req = new HttpRequestMessage(HttpMethod.Head, $"https://github.com/{AppInfo.Repo}/releases/latest");
+            using var req = new HttpRequestMessage(HttpMethod.Head, $"https://{Host}/{AppInfo.Repo}/releases/latest");
             using var res = await NoRedirect.SendAsync(req);
             var location = res.Headers.Location?.ToString();
             var m = Regex.Match(location ?? "", @"/releases/tag/([^/?#]+)");
@@ -126,7 +129,7 @@ namespace BluePhone
 
         static async Task<ReleaseInfo> CheckViaApiAsync()
         {
-            using var req = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{AppInfo.Repo}/releases/latest");
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"https://{ApiHost}/repos/{AppInfo.Repo}/releases/latest");
             req.Headers.Accept.ParseAdd("application/vnd.github+json");
             using var res = await Http.SendAsync(req);
             res.EnsureSuccessStatusCode();
@@ -200,6 +203,21 @@ namespace BluePhone
             }
             ReadyPath = tmp;
             Ready = r;
+        }
+
+        /// <summary>
+        /// 파일로 업데이트 (외부 통신이 막힌 곳용): USB · 공유 폴더로 가져온 BluePhone-mac.pkg 를 설치 대기시킴.
+        /// 설치 프로그램(Installer)이 버전 · 서명을 확인하고 응용 프로그램 폴더의 파란전화기를 바꿈
+        /// </summary>
+        public static void StageFile(string path)
+        {
+            if (!File.Exists(path)) throw new FileNotFoundException("파일을 찾을 수 없습니다.");
+            if (!path.EndsWith(".pkg", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("파란전화기 설치 파일(.pkg)이 아닙니다. GitHub 릴리스의 BluePhone-mac.pkg 를 골라 주세요.");
+            if (Path.GetFileName(path).IndexOf("BluePhone", StringComparison.OrdinalIgnoreCase) < 0 && Path.GetFileName(path).IndexOf("파란", StringComparison.Ordinal) < 0)
+                throw new InvalidDataException("파란전화기 설치 파일이 아닌 것 같습니다. GitHub 릴리스의 BluePhone-mac.pkg 를 골라 주세요.");
+            ReadyPath = path;
+            Ready = new ReleaseInfo { Version = AppInfo.Version, Tag = "file", Notes = "" };
         }
 
         /// <summary>설치 프로그램을 연다. restart 가 true 면 호출한 쪽이 곧바로 종료해야 함</summary>

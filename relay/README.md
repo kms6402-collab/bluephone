@@ -23,7 +23,7 @@
 
 <p align="center"><img src="https://raw.githubusercontent.com/kms6402-collab/bluephone/main/docs/relay.png" width="360" alt="중계 서버 창"></p>
 
-`BluePhoneRelay v1.1.0.exe` 를 실행하면 됩니다. 설치가 필요 없고(Windows 10/11 기본 .NET Framework 4.8), 바로 서버가 시작됩니다.
+`BluePhoneRelay v1.2.0.exe` 를 실행하면 됩니다. 설치가 필요 없고(Windows 10/11 기본 .NET Framework 4.8), 바로 서버가 시작됩니다.
 
 - **상태**: 실행 중 · 포트 · 접속 인원 · 가동 시간, 시작 / 중지
 - **포트**: 숫자를 바꾸고 *적용* (새 포트를 열 수 없으면 원래 포트로 계속 실행)
@@ -46,7 +46,7 @@
 ### Linux (systemd)
 
 ```bash
-tar -xzf "BluePhoneRelay v1.1.0 linux-x64.tar.gz"
+tar -xzf "BluePhoneRelay v1.2.0 linux-x64.tar.gz"
 cd bluephone-relay
 sudo bash install.sh 9650        # 포트를 바꾸려면 숫자만 바꾸면 됩니다
 ```
@@ -105,7 +105,7 @@ sudo bash install.sh 9650        # 포트를 바꾸려면 숫자만 바꾸면 �
 
 ```
 GET http://서버주소:9650/health
-→ 200 {"status":"ok","service":"bluephone-relay","version":"1.1.0","port":9650,"clients":12,"uptimeSec":86400,"logging":false}
+→ 200 {"status":"ok","service":"bluephone-relay","version":"1.2.0","port":9650,"clients":12,"uptimeSec":86400,"logging":false,"update":"ok"}
 ```
 
 - 서버가 꺼져 있거나 문제가 있으면 연결이 안 되거나 200 이 아닌 응답이 옵니다.
@@ -123,6 +123,10 @@ GET http://서버주소:9650/health
 
 - **자동 업데이트**(기본 켜짐): 시작하고 잠시 뒤, 그리고 6시간마다 GitHub 최신 릴리스를 확인합니다. 새 버전이 있으면 받아서 SHA-256 을 확인하고, 실행 파일을 바꾼 뒤 같은 설정으로 다시 시작합니다. 설정 · 접속 키는 그대로이고, 접속 중인 파란전화기는 몇 초 안에 다시 연결됩니다.
 - 끄기: Windows 창의 *새 버전이 나오면 자동으로 업데이트* 체크를 풀거나, `relay.json` 의 `"autoUpdate": false` (Linux 는 `--no-update` 도 가능).
+- **업데이트 서버(github.com)에 연결할 수 없을 때**: 중계는 그대로 동작하고, 업데이트만 되지 않습니다.
+  - Windows 창: 체크박스 아래에 "업데이트 서버에 연결할 수 없습니다 (○월 ○일부터)"와 *지금 확인* · *받는 곳 열기* 가 보입니다. 인터넷이 되는 PC에서 새 `BluePhoneRelay-v…-win.exe` 를 받아 와 지금 실행 파일과 바꾸면 됩니다 (창에서 끝내기 → 파일 교체 → 실행, 설정은 `relay.json` 에 그대로).
+  - Linux: 처음 실패했을 때 콘솔에 한 번 안내합니다. 새 `linux-x64.tar.gz` 를 받아 옮긴 뒤 `sudo bash install.sh 포트` 로 설치합니다 (접속 키 유지).
+  - `/health` 의 `update` 값으로도 확인할 수 있습니다: `ok` · `unreachable`(업데이트 서버에 연결 못 함 — 직접 업데이트 필요) · `pending`(아직 확인 전) · `off`(꺼짐).
 - **v1.0.0 에서 올릴 때**: v1.0.0 에는 자동 업데이트가 없으므로 한 번만 직접 바꿉니다.
   - Linux: 새 tar.gz 를 풀고 `sudo bash install.sh 포트` 를 다시 실행 (접속 키 유지)
   - Windows: 예약 작업으로 설치했다면 새 묶음에서 `install-windows.ps1 -Port 포트` 를 다시 실행, 아니면 새 `BluePhoneRelay v1.1.0.exe` 를 실행 (예전 `relay.json` 을 같은 폴더에 두면 키 유지)

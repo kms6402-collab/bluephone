@@ -2,7 +2,7 @@
   <!-- 중계 서버 버전: 콘솔판(BluePhoneRelay.csproj)과 Windows 창 프로그램(win/)이 함께 쓰는 한 곳.
        tools/build-relay.ps1 · 릴리스 작업이 이 값을 읽어 파일 이름에 넣는다. -->
   <PropertyGroup>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Company>BluePhone</Company>
     <Product>파란전화기 중계 서버</Product>
     <Copyright>© 2026 파란전화기</Copyright>

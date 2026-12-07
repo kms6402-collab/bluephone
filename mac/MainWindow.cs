@@ -671,6 +671,14 @@ namespace BluePhone
                 items.Add(mi);
                 items.Add(Menus.Sep());
             }
+            else if (_core.UpdateBlocked)
+            {
+                // 외부 통신이 막혀 자동 업데이트가 안 됨 → 수동 설치 안내
+                var mi = Menus.Item("⚠ 자동 업데이트가 되지 않습니다 — 직접 설치 안내…", _core.ShowManualUpdate, bold: true);
+                mi.Res(MenuItem.ForegroundProperty, "Accent");
+                items.Add(mi);
+                items.Add(Menus.Sep());
+            }
             items.Add(Menus.Item("새 쪽지", Compose_Click, gesture: Keys.Gesture("N")));
             items.Add(Menus.Item("동료 다시 찾기", _core.Rescan));
             items.Add(Menus.Item("IP 주소로 동료 추가…", AddByAddress));
@@ -822,7 +830,8 @@ namespace BluePhone
         public void ShowUpdateBadge(ReleaseInfo r, bool ready)
         {
             bool on = r != null && Updater.IsNewer(r);
-            _updateBadge.IsVisible = _moreDot.IsVisible = on;
+            _updateBadge.IsVisible = on;
+            _moreDot.IsVisible = on || _core.UpdateBlocked;
             _versionLabel.IsVisible = !on;
             if (!on) return;
             _updateBadgeText.Text = ready ? $"v{r.VersionText} 설치" : $"v{r.VersionText} 업데이트";

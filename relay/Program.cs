@@ -82,11 +82,13 @@ namespace BluePhone
         static async Task UpdateLoop(RelayServerHost server, string exe, string[] args)
         {
             await Task.Delay(TimeSpan.FromMinutes(2));
+            bool warned = false;
             while (true)
             {
                 try
                 {
                     var r = await RelayUpdater.Check(Version);
+                    warned = false;
                     if (r != null)
                     {
                         await RelayUpdater.Install(r, exe, Version);
@@ -96,7 +98,16 @@ namespace BluePhone
                         Environment.Exit(0);
                     }
                 }
-                catch { }
+                catch
+                {
+                    // 외부 통신이 막혀 있어도 중계는 그대로 — 처음 실패했을 때 한 번만 수동 업데이트 방법을 알려 줌
+                    if (!warned)
+                    {
+                        warned = true;
+                        Console.WriteLine($"자동 업데이트: {RelayUpdater.LastError} — 중계는 그대로 동작합니다.");
+                        Console.WriteLine($"  새 버전은 인터넷이 되는 PC에서 {RelayUpdater.ReleasesUrl} 의 linux-x64.tar.gz 를 받아 옮긴 뒤 sudo bash install.sh 포트 로 설치하세요.");
+                    }
+                }
                 await Task.Delay(TimeSpan.FromHours(6));
             }
         }

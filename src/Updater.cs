@@ -69,6 +69,9 @@ namespace BluePhone
     public static class Updater
     {
         const string AssetName = "BluePhone.exe";
+        /// <summary>업데이트 서버 (시험용으로 BLUEPHONE_UPDATE_HOST 환경 변수로 바꿀 수 있음 — 외부 통신이 막힌 상황 재현)</summary>
+        static string Host => Environment.GetEnvironmentVariable("BLUEPHONE_UPDATE_HOST") ?? "github.com";
+        static string ApiHost => Environment.GetEnvironmentVariable("BLUEPHONE_UPDATE_HOST") ?? "api.github.com";
         public static ReleaseInfo Ready { get; private set; }   // 내려받아 검증까지 끝난 새 버전
         public static string ReadyPath { get; private set; }
 
@@ -127,7 +130,7 @@ namespace BluePhone
 
         static async Task<ReleaseInfo> CheckViaRedirectAsync()
         {
-            var req = (HttpWebRequest)WebRequest.Create($"https://github.com/{AppInfo.Repo}/releases/latest");
+            var req = (HttpWebRequest)WebRequest.Create($"https://{Host}/{AppInfo.Repo}/releases/latest");
             req.Method = "HEAD";
             req.AllowAutoRedirect = false;
             req.UserAgent = "BluePhone-Updater/" + AppInfo.VersionText;
@@ -169,7 +172,7 @@ namespace BluePhone
         {
             string json;
             using (var wc = Client(api: true))
-                json = await wc.DownloadStringTaskAsync($"https://api.github.com/repos/{AppInfo.Repo}/releases/latest");
+                json = await wc.DownloadStringTaskAsync($"https://{ApiHost}/repos/{AppInfo.Repo}/releases/latest");
             var d = Store.Json.Deserialize<Dictionary<string, object>>(json);
             var tag = NetService.Str(d, "tag_name") ?? "";
             if (!Version.TryParse(tag.TrimStart('v', 'V'), out var v)) return null;
@@ -251,6 +254,41 @@ namespace BluePhone
             }
             ReadyPath = staged;
             Ready = r;
+        }
+
+        /// <summary>
+        /// 파일로 업데이트 (외부 통신이 막힌 곳용): USB · 공유 폴더로 가져온 BluePhone.exe 를 확인하고 교체 대기시킴.
+        /// 파란전화기 파일이 아니거나 지금보다 새 버전이 아니면 거절
+        /// </summary>
+        public static ReleaseInfo StageFile(string path)
+        {
+            if (!File.Exists(path)) throw new FileNotFoundException("파일을 찾을 수 없습니다.");
+            if (string.Equals(Path.GetFullPath(path), Path.GetFullPath(Native.ExePath), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("지금 실행 중인 파일입니다. 새로 받은 파일을 골라 주세요.");
+            var info = FileVersionInfo.GetVersionInfo(path);
+            if (!string.Equals(info.OriginalFilename, AssetName, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("파란전화기 실행 파일이 아닙니다. GitHub 릴리스의 BluePhone.exe 를 골라 주세요.");
+            if (!Version.TryParse(info.ProductVersion?.Split('+')[0] ?? info.FileVersion, out var v))
+                throw new InvalidDataException("파일의 버전을 읽을 수 없습니다.");
+            var r = new ReleaseInfo { Version = AppInfo.Normalize(v), Tag = "v" + AppInfo.Normalize(v), Notes = "" };
+            r.Notes = AppInfo.ChangesFor(r.VersionText) ?? "";
+            if (!IsNewer(r))
+                throw new InvalidDataException($"이 파일은 버전 {r.VersionText} 입니다. 지금 쓰는 {AppInfo.VersionText} 보다 새 버전이 아닙니다.");
+
+            // 내용만 복사 (인터넷에서 받은 표시(Zone.Identifier)가 따라오지 않도록) → 실행 파일 옆에 대기
+            var staged = Native.ExePath + ".new";
+            try
+            {
+                if (File.Exists(staged)) File.Delete(staged);
+                File.WriteAllBytes(staged, File.ReadAllBytes(path));
+            }
+            catch (UnauthorizedAccessException)
+            {
+                throw new UnauthorizedAccessException("실행 파일이 있는 폴더에 쓸 권한이 없습니다. 바탕화면이나 문서 폴더처럼 쓰기 가능한 곳으로 옮겨 실행해 주세요.");
+            }
+            ReadyPath = staged;
+            Ready = r;
+            return r;
         }
 
         /// <summary>

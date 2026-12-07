@@ -44,6 +44,7 @@ namespace BluePhone
             if (!any)
                 foreach (var p in Peers.Where(x => x.ViaRelay && x.IsOnline).ToList()) p.Status_ = Status.Offline;
             RelayChanged?.Invoke();
+            CheckRelayReachable();
         }
 
         /// <summary>

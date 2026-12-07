@@ -29,7 +29,7 @@ namespace BluePhone
         Chips _autoClose, _chatClose, _privacy, _tgNet;
         Avatar _photoView;
         Button _removePhoto, _tgConnect, _tgTest, _tgUnlink, _tgDiag, _checkBtn;
-        TextBlock _tgStatus, _tgDiagText, _updateStatus;
+        TextBlock _tgStatus, _tgDiagText, _updateStatus, _updateInfo;
         StackPanel _tgPanel, _proxyPanel;
         Expander _tgNetExp;
 
@@ -303,6 +303,8 @@ namespace BluePhone
             _checkBtn = Btn("업데이트 확인", "primary", CheckUpdate);
             _updateStatus = Ui.Text("", 12, fg: "Muted", wrap: true);
             _updateStatus.VerticalAlignment = VerticalAlignment.Center; _updateStatus.Margin = new Thickness(10, 0, 0, 0);
+            _updateInfo = Help("", 8);
+            RefreshUpdateInfo();
             var about = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 12), Child = new StackPanel { Children =
             {
                 new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Text(AppInfo.Name, 13, FontWeight.SemiBold), WithLeft(Ui.Text("버전 " + AppInfo.VersionText, 12, fg: "Muted"), 6) } },
@@ -313,6 +315,12 @@ namespace BluePhone
                     _checkBtn,
                     Btn("변경 이력", "outline", () => Native.Open(AppInfo.RepoUrl + "/blob/main/CHANGELOG.md")),
                     _updateStatus,
+                } },
+                _updateInfo,
+                new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0), Spacing = 8, Children =
+                {
+                    Btn("파일로 업데이트…", "outline", UpdateFromFile),
+                    Btn("직접 설치 안내", "outline", _core.ShowManualUpdate),
                 } },
                 new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0), Spacing = 8, Children =
                 {
@@ -576,6 +584,36 @@ namespace BluePhone
             var msg = await _core.CheckForUpdates(manual: true);
             _updateStatus.Text = msg ?? "";
             _checkBtn.IsEnabled = true;
+            RefreshUpdateInfo();
+        }
+
+        /// <summary>업데이트 확인 결과 한 줄 (외부 통신이 막혀 있으면 그 사실과 기간)</summary>
+        void RefreshUpdateInfo()
+        {
+            var line = _core.UpdateStatusLine;
+            _updateInfo.Text = line + (_core.UpdateBlocked ? "\n자동 업데이트가 되지 않으면 '파일로 업데이트'로 새 버전을 설치할 수 있습니다." : "");
+            _updateInfo.IsVisible = !string.IsNullOrEmpty(_updateInfo.Text);
+        }
+
+        /// <summary>인터넷이 막힌 곳: 다른 PC에서 받아 온 BluePhone-mac.pkg 로 설치</summary>
+        async void UpdateFromFile()
+        {
+            try
+            {
+                var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+                {
+                    Title = "새 버전 파란전화기 설치 파일 선택 (BluePhone-mac.pkg)",
+                    FileTypeFilter = new[] { new FilePickerFileType("설치 파일") { Patterns = new[] { "*.pkg" } } },
+                });
+                var p = files.FirstOrDefault()?.TryGetLocalPath();
+                if (p == null) return;
+                try { Updater.StageFile(p); }
+                catch (Exception ex) { await Dialog.Alert(this, "이 파일로 업데이트할 수 없습니다", ex.Message); return; }
+                if (!await Dialog.Confirm(this, "설치 파일로 업데이트", "파란전화기를 끝내고 설치 프로그램을 엽니다. 안내에 따라 설치하면 새 버전으로 바뀝니다.\n설정 · 대화 기록은 그대로 유지됩니다.", "설치"))
+                    return;
+                _core.ApplyUpdateAndRestart();
+            }
+            catch { }
         }
 
         async void PickDir()
@@ -611,6 +649,7 @@ namespace BluePhone
         StackPanel _relayBox;
 
         /// <summary>중계 서버 항목이 보이도록 스크롤</summary>
+        public void ScrollToAbout() => Avalonia.Threading.Dispatcher.UIThread.Post(() => _updateInfo?.BringIntoView(new Rect(0, -260, 10, 420)), Avalonia.Threading.DispatcherPriority.Background);
         public void ScrollToRelay() => Avalonia.Threading.Dispatcher.UIThread.Post(() => _relayBox?.BringIntoView(new Rect(0, -60, 10, 420)), Avalonia.Threading.DispatcherPriority.Background);
 
         void BuildRelayRows(StackPanel host)
